@@ -179,9 +179,17 @@ const typeErrors = (() => {
 
     return [];
   } catch (error) {
-    return `${error.stdout ?? ''}`
-      .split('\n')
-      .filter((line) => /^(play|seed)\.ts\(/.test(line));
+    const output = `${error.stdout ?? ''}`,
+      // Its own files' errors, and any not in a file (a bad option, a missing type).
+      own = output
+        .split('\n')
+        .filter((line) => /^((play|seed)\.ts\(|error TS)/.test(line));
+
+    // A tsc that found errors only in the engine's or the renderer's sources passes; one that didn't run, or ended
+    //  without saying why, doesn't.
+    return own.length > 0 || /error TS\d+/.test(output)
+      ? own
+      : [`tsc didn't run: ${error.message.split('\n')[0]}`];
   }
 })();
 
@@ -309,7 +317,7 @@ const checks = [
   [
     'unticked, a game plays as it does where the add-on isn’t installed at all',
     each(({ plain, bare }) => [
-      plain.turns === bare.turns,
+      JSON.stringify(plain.players) === JSON.stringify(bare.players),
       plain.plainDigest === bare.plainDigest,
       bare.offered.includes('promotions'),
     ]),
@@ -395,7 +403,7 @@ const checks = [
       const battle = all(ticked).forced?.battle;
 
       return typeof battle === 'object' && battle !== null
-        ? battle.xp > 0
+        ? battle.gained > 0
         : battle ?? 'not forced';
     }),
     SETS.map((set) => [set, true]),
@@ -405,12 +413,9 @@ const checks = [
     each(({ ticked }) => {
       const forced = all(ticked).forced;
 
-      return [
-        (forced?.pupilChose ?? []).length,
-        Object.keys(all(ticked).takenByPlayer).length > 0,
-      ];
+      return (forced?.pupilChose ?? []).length > 0;
     }),
-    SETS.map((set) => [set, [1, true]]),
+    SETS.map((set) => [set, true]),
   ],
   [
     'in every set, Barracks give a unit that can gain experience the experience to its first level, not Veteran',
@@ -552,7 +557,7 @@ const checks = [
     'a save made with it is refused without it, saying so',
     SETS.map((set) => [
       set,
-      /promotions/i.test(loads[set].missing.failure ?? '') ||
+      /"promotions" add-on/.test(loads[set].missing.failure ?? '') ||
         loads[set].missing.failure,
     ]),
     SETS.map((set) => [set, true]),

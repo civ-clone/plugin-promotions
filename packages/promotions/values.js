@@ -35,7 +35,8 @@ const valueRules = (game) => {
     const classOf = (unit) => (0, allowed_1.promotionClassOf)(unit.constructor, {
         ruleRegistry: game.rules,
     }), inCity = (unit) => game.cities.getByTile(unit.tile()) !== null, 
-    // Civ1's rules count any two players who have met with no peace as at war, so no treaty is enough.
+    // An enemy is a player with no ceasefire, peace or alliance in force: Civ1's rules count any two players who have
+    //  met with no peace as at war, and Civ2's let a unit attack a player it only has contact with.
     besideEnemyCity = (unit) => unit
         .tile()
         .getNeighbours()

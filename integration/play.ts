@@ -514,7 +514,8 @@ const watch = async (): Promise<void> => {
           target,
           defaultGame.rules
         ),
-        attackers: any[] = [];
+        attackers: any[] = [],
+        xpBefore = new Map<any, number>();
 
       defaultGame.units.register(defender);
 
@@ -523,7 +524,8 @@ const watch = async (): Promise<void> => {
         attackers.length < 5 &&
         (attackers.length === 0 || attackers.at(-1).destroyed())
       ) {
-        const attacker = make('Armor', city, player),
+        // With no home city, so that no city's Barracks gives it experience before it fights.
+        const attacker = make('Armor', city, player, city.tile(), null),
           attack = attackOn(attacker);
 
         attackers.push(attacker);
@@ -532,6 +534,7 @@ const watch = async (): Promise<void> => {
           break;
         }
 
+        xpBefore.set(attacker, experience.experienceOf(attacker, deps));
         attack.perform();
       }
 
@@ -540,13 +543,14 @@ const watch = async (): Promise<void> => {
       if (defender.destroyed() && winner !== undefined) {
         return {
           rival: isBarbarian(rival) ? 'barbarian' : 'player',
-          xp: experience.experienceOf(winner, deps),
+          gained:
+            experience.experienceOf(winner, deps) - (xpBefore.get(winner) ?? 0),
           attackers: attackers.length,
         };
       }
 
-      // Not offered against this rival (at peace): the Warrior and the Armor are taken away as if they had never
-      //  been, and the next rival tried.
+      // Attack wasn't offered against this rival (at peace, say), or five Armor lost: what's left of the Warrior and
+      //  the Armor is taken out of the game, and the next rival tried.
       [defender, ...attackers]
         .filter((unit) => !unit.destroyed())
         .forEach((unit) => defaultGame.units.unregister(unit));
@@ -642,19 +646,22 @@ const watch = async (): Promise<void> => {
       };
 
     try {
-      if (
-        !defaultGame.cityImprovements
+      // Built here, and taken away once the Warrior is made, so that it changes nothing else forced below (Civ2's
+      //  Barracks heal a land unit fully, and give a unit made in the city experience).
+      const built = defaultGame.cityImprovements
           .getByCity(city)
           .some(
             (improvement: any) =>
               typeNameOf(improvement.constructor) === 'Barracks'
           )
-      ) {
-        buildNow('Barracks');
-      }
-
-      const fromBuilding = ticked.xpByCause.building ?? 0,
+          ? null
+          : buildNow('Barracks'),
+        fromBuilding = ticked.xpByCause.building ?? 0,
         recruit = buildNow('Warrior');
+
+      if (built !== null) {
+        defaultGame.cityImprovements.unregister(built);
+      }
 
       forcedUnits.add(recruit);
       forged.barracks = {
@@ -667,7 +674,8 @@ const watch = async (): Promise<void> => {
       forged.barracks = (error as Error).message;
     }
 
-    // A unit owed a level, left to its player: the computer player chooses its promotion.
+    // A unit owed a level, left to its player, whose seat the computer plays (every seat here is automated): it chooses
+    //  its promotion.
     pupil = make('Musketman', city, player);
     forcedUnits.delete(pupil);
     experience.gainExperience(pupil, 2, 'event', deps);
@@ -714,6 +722,9 @@ const watch = async (): Promise<void> => {
 
     // Two damaged units of the same kind side by side in the city, one ordered to heal and one asleep: they heal
     //  alike, and the one healing is woken once it's whole.
+    // Before the Medic's units take the empty tiles beside the city.
+    forged.battle = battle(city, player);
+
     if (hasHitPoints(defaultGame as never)) {
       const healing = make('Musketman', city, player),
         resting = make('Musketman', city, player),
@@ -784,8 +795,6 @@ const watch = async (): Promise<void> => {
         false,
       ]);
     }
-
-    forged.battle = battle(city, player);
   };
 
   defaultGame.rules.register(
@@ -903,7 +912,11 @@ new Game(
   receivers.get('setOption')!({ name: 'automateLocalPlayer', value: true });
 
   if (scenario === 'plain' || scenario === 'ticked' || scenario === 'bare') {
-    const offered = await ask('pluginSets', []);
+    // With the set's own art, as a page that can draw it asks: a set is offered only for art the page has.
+    const offered = await ask(
+      'pluginSets',
+      pluginSets.sets.find(({ id }) => id === SET)?.tilesets ?? []
+    );
 
     await ask('choosePluginSet', {
       id: SET,
