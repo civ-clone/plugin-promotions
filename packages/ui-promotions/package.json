@@ -1,6 +1,6 @@
 {
   "name": "@civ-clone/ui-promotions",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "description": "What civ-clone's renderer shows of Promotions: the Promote order on V and its window, a unit's experience and its promotions' icons, a chevron on a unit with a promotion to choose, the notice that it has, and the Civilopedia's pages.",
   "repository": "git@github.com:civ-clone/plugin-promotions.git",
   "author": "dom111 <dom111@users.noreply.github.com>",
@@ -27,7 +27,7 @@
     "@civ-clone/core-game": "^0.1.20",
     "@civ-clone/core-unit": "^0.1.33",
     "@civ-clone/core-unit-promotion": "^0.1.0",
-    "@civ-clone/promotions": "^0.1.0",
+    "@civ-clone/promotions": "^0.1.2",
     "@civ-clone/ui-assets": "*",
     "@civ-clone/ui-client": "*",
     "@civ-clone/ui-component-choice-window": "*",

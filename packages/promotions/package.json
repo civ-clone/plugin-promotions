@@ -1,6 +1,6 @@
 {
   "name": "@civ-clone/promotions",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "description": "Promotions for any civ-clone game, ticked in New Game's Rules section: units gain experience from battles, and with each level choose a promotion from a small tree (Combat, Rough ground, Open ground, Garrison, City assault, Pike line, Mobility, Sentry, Broadside, Ace, Medic). A set's own veterans become experience instead. Units with hit points can be ordered to heal; computer players choose and heal too.",
   "main": "index.js",
   "repository": "git@github.com:civ-clone/plugin-promotions.git",
