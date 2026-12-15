@@ -225,7 +225,8 @@ export const effectRules = (game: EffectGame): Rule[] => {
         share: PIKE_LINE_SHARE,
         side: 'defence',
         when: (unit: Unit, other: Unit): boolean => classOf(other) === MOUNTED,
-        describe: { against: MOUNTED },
+        // `versus`, not the renderer's `against`: the add-on's own wording says it (`ui-promotions`).
+        describe: { versus: MOUNTED },
       },
       dependencies
     ),
@@ -248,7 +249,7 @@ export const effectRules = (game: EffectGame): Rule[] => {
         share: BROADSIDE_SHARE,
         side: 'attack',
         when: (unit: Unit, other: Unit): boolean => classOf(other) === SHIP,
-        describe: { against: SHIP },
+        describe: { versus: SHIP },
       },
       dependencies
     ),
@@ -259,7 +260,7 @@ export const effectRules = (game: EffectGame): Rule[] => {
         share: ACE_SHARE,
         side: 'attack',
         when: (unit: Unit, other: Unit): boolean => classOf(other) === AIRCRAFT,
-        describe: { against: AIRCRAFT },
+        describe: { versus: AIRCRAFT },
       },
       dependencies
     ),

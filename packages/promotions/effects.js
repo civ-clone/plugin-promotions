@@ -110,7 +110,8 @@ const effectRules = (game) => {
             share: numbers_1.PIKE_LINE_SHARE,
             side: 'defence',
             when: (unit, other) => classOf(other) === classes_1.MOUNTED,
-            describe: { against: classes_1.MOUNTED },
+            // `versus`, not the renderer's `against`: the add-on's own wording says it (`ui-promotions`).
+            describe: { versus: classes_1.MOUNTED },
         }, dependencies),
         (0, effects_1.promotionMoves)({
             id: id('mobility'),
@@ -124,7 +125,7 @@ const effectRules = (game) => {
             share: numbers_1.BROADSIDE_SHARE,
             side: 'attack',
             when: (unit, other) => classOf(other) === classes_1.SHIP,
-            describe: { against: classes_1.SHIP },
+            describe: { versus: classes_1.SHIP },
         }, dependencies),
         (0, effects_1.promotionStrength)({
             id: id('ace'),
@@ -132,7 +133,7 @@ const effectRules = (game) => {
             share: numbers_1.ACE_SHARE,
             side: 'attack',
             when: (unit, other) => classOf(other) === classes_1.AIRCRAFT,
-            describe: { against: classes_1.AIRCRAFT },
+            describe: { versus: classes_1.AIRCRAFT },
         }, dependencies),
         (0, effects_1.promotionHeal)({ id: id('medic'), Promotion: Promotions_1.MedicPromotion, steps: numbers_1.MEDIC_STEPS }, dependencies),
     ];

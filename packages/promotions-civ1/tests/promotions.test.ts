@@ -342,6 +342,31 @@ describe('Promotions with Civilization’s units', (): void => {
     })
   );
 
+  it('says a unit is promotable only while it’s owed a level and something is on offer for it', async (): Promise<void> => {
+    const { game, unit, dependencies } = await setUp(),
+      warrior = unit(Warrior),
+      promotable = (): unknown =>
+        game.additionalData
+          .getByType(Warrior)
+          .find((data) => data.key() === 'promotable')
+          ?.data(warrior);
+
+    expect(promotable()).to.false;
+
+    gainExperience(warrior, 2, 'event', dependencies);
+
+    expect(promotable()).to.true;
+
+    new PromoteUnit(
+      warrior.tile(),
+      warrior.tile(),
+      warrior,
+      game.rules
+    ).perform(offeredPromotions(warrior, game)[0].name);
+
+    expect(promotable()).to.false;
+  });
+
   it('registers each promotion for saves to name, with a name no other class has', async (): Promise<void> => {
     const { game } = await setUp();
 

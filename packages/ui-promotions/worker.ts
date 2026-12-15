@@ -1,13 +1,21 @@
 // Each from its own module: the package's index registers the add-on, which its loading has done already.
 import { BARBARIAN_EXPERIENCE_CAP } from '@civ-clone/promotions/numbers';
 import { PROMOTION_READY } from '@civ-clone/promotions/ready';
+import Promotion from '@civ-clone/core-unit-promotion/Promotion';
 import { promotions } from '@civ-clone/promotions/Promotions';
+import { requirements } from '@civ-clone/promotions/allowed';
 import { squaredLevelThreshold } from '@civ-clone/base-unit-experience/numbers';
 import Notification from '@civ-clone/ui-protocol/Notification';
 import PromoteUnit from '@civ-clone/base-unit-action-promote/PromoteUnit';
 import Unit from '@civ-clone/core-unit/Unit';
 import Veteran from '@civ-clone/base-unit-improvement-veteran/UnitImprovements/Veteran';
 import { contribute } from '@civ-clone/ui-worker-client/contributions';
+
+// What each promotion needs first (any of a group), and what it leads to: the promotions that need it.
+const needs = (Promotion: typeof Promotion): (typeof Promotion)[] =>
+    (requirements.get(Promotion)?.needs ?? []).flat(),
+  leadsTo = (Promotion: typeof Promotion): (typeof Promotion)[] =>
+    promotions.filter((Other) => needs(Other).includes(Promotion));
 
 // The turn each player was last told a unit of theirs has a promotion to choose: once a turn is enough, however many.
 const told = new WeakMap<object, number>();
@@ -18,7 +26,7 @@ const told = new WeakMap<object, number>();
 //    and the Veteran it takes the place of;
 //  - a player is told, once a turn, when a unit of theirs reaches a level it can choose a promotion for.
 contribute('@civ-clone/ui-promotions', {
-  ownerOnly: { Unit: ['experience'] },
+  ownerOnly: { Unit: ['experience', 'promotable'] },
   // The add-on's levels are Civilization IV's, the same for every unit (`experienceNumberRules`).
   civilopedia: () => {
     const levels = [1, 2, 3, 4, 5].map(squaredLevelThreshold);
@@ -33,11 +41,12 @@ contribute('@civ-clone/ui-promotions', {
           barbarians: BARBARIAN_EXPERIENCE_CAP,
         },
       },
-      { Item: Veteran, kind: 'concept', links: [PromoteUnit] },
+      // A promotion like the add-on's, which it takes the place of.
+      { Item: Veteran, kind: 'promotion', links: [PromoteUnit] },
       ...promotions.map((Promotion) => ({
         Item: Promotion,
         kind: 'promotion',
-        links: [PromoteUnit],
+        links: [PromoteUnit, ...needs(Promotion), ...leadsTo(Promotion)],
       })),
     ];
   },
