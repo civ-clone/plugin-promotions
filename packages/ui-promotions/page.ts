@@ -118,6 +118,9 @@ export const effectIcons = (promotion: string): ChoiceIcon[] => {
   ];
 };
 
+// The units whose choice is on its way to the worker, by id.
+const answering = new Set<string>();
+
 /**
  * The Promote order's window: the promotions on offer, each with its icon and what it does in icons, and the one
  *  chosen sent with the order. Closing it leaves the unit as it was, to choose later. Once the choice is answered, it
@@ -129,12 +132,14 @@ export const promotePrompt = (
   taken: string | null = null
 ): void => {
   const { action, perform } = context,
+    unitId = context.unit.id,
     targets = (action.targets ?? []).filter(
       (target): target is string =>
         typeof target === 'string' && target !== taken
     );
 
-  if (targets.length === 0) {
+  // Nor while a choice for the unit is on its way: its answer opens the window again, from what's on offer then.
+  if (targets.length === 0 || answering.has(unitId)) {
     return;
   }
 
@@ -152,20 +157,29 @@ export const promotePrompt = (
     // Without its `targets`, which would have the renderer ask again for a target from them (`chooseTarget`): the
     //  worker checks the choice against what it offers, whatever the page sends.
     (choice: string): void => {
+      answering.add(unitId);
+
       Promise.resolve(
         perform({ ...action, choice, targets: [] } as typeof action)
-      ).then((actions) => {
-        const again = (actions ?? []).find(
-          (offered) => offered._ === 'PromoteUnit'
-        );
+      )
+        .then((actions) => {
+          answering.delete(unitId);
 
-        if (again !== undefined) {
-          promotePrompt(
-            { ...context, action: again, actionsOnTile: actions! },
-            choice
+          const again = (actions ?? []).find(
+            (offered) => offered._ === 'PromoteUnit'
           );
-        }
-      });
+
+          if (again !== undefined) {
+            promotePrompt(
+              { ...context, action: again, actionsOnTile: actions! },
+              choice
+            );
+          }
+        })
+        .catch((error) => {
+          answering.delete(unitId);
+          console.error("PromoteUnit's window failed to open again:", error);
+        });
     },
     { autoChooseSingle: false, canClose: true, classes: ['promotions'] }
   );
