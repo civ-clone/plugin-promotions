@@ -357,9 +357,11 @@ const watch = async (): Promise<void> => {
 
   everyTurn.push(check);
 
-  // The game's own battles: not those the harness makes (`battle`), which are checked on their own.
+  // The battles the game's own units win, as the experience counted below is theirs: not those the harness's units
+  //  win (`battle`, checked on its own), though a game unit beating one of the harness's is counted, as its
+  //  experience is.
   engine.on('unit:defeated', (unit: any, by: any): void => {
-    if (!forcedUnits.has(unit) && !forcedUnits.has(by)) {
+    if (!forcedUnits.has(by)) {
       ticked.battles++;
     }
   });
@@ -405,10 +407,12 @@ const watch = async (): Promise<void> => {
     new ExperienceGained(
       'promotions-integration:unit/experience-gained/count',
       new Effect((unit: any, amount: number, cause: string): void => {
-        // The units the harness makes apart, so the game's own experience is what's counted.
-        const counted = forcedUnits.has(unit)
-          ? ticked.forcedXpByCause
-          : ticked.xpByCause;
+        // The units the harness makes apart, and anything gained while it forces its set-ups (a unit its Barracks
+        //  trains), so the game's own experience is what's counted.
+        const counted =
+          forcedUnits.has(unit) || forcing
+            ? ticked.forcedXpByCause
+            : ticked.xpByCause;
 
         counted[cause] = (counted[cause] ?? 0) + amount;
       })
@@ -430,14 +434,16 @@ const watch = async (): Promise<void> => {
     )
   );
 
-  // The Heal orders the computer players give, and the units they give them to.
+  // The Heal orders the computer players give the game's own units, and every unit given one (the harness's
+  //  patient among them).
   const healOrdered = new Set<any>(),
     perform = HealUnit.prototype.perform;
 
   HealUnit.prototype.perform = function (this: any, ...args: any[]) {
+    healOrdered.add(this.unit());
+
     if (!forcedUnits.has(this.unit())) {
       ticked.healOrders++;
-      healOrdered.add(this.unit());
     }
 
     return perform.apply(this, args as never);
@@ -482,6 +488,9 @@ const watch = async (): Promise<void> => {
   //  promotion for, and, where units have hit points, one damaged in its city, which it's to order to heal.
   let pupil: any = null,
     patient: any = null;
+
+  // Set while the harness forces its set-ups, so that experience gained then isn't counted as the game's own.
+  let forcing = false;
 
   let pair: [any, any] | null = null,
     pairFrom = 0,
@@ -578,12 +587,19 @@ const watch = async (): Promise<void> => {
       const winner = attackers.find((attacker) => !attacker.destroyed());
 
       if (defender.destroyed() && winner !== undefined) {
-        return {
+        const won = {
           rival: isBarbarian(rival) ? 'barbarian' : 'player',
           gained:
             experience.experienceOf(winner, deps) - (xpBefore.get(winner) ?? 0),
           attackers: attackers.length,
         };
+
+        // The Tanks left are taken out of the game too, so that the game played on is the add-on's alone.
+        attackers
+          .filter((unit) => !unit.destroyed())
+          .forEach((unit) => defaultGame.units.unregister(unit));
+
+        return won;
       }
 
       // Attack wasn't offered against this rival (at peace, say), or five Tanks lost: what's left of the Warrior and
@@ -608,6 +624,7 @@ const watch = async (): Promise<void> => {
     const forged: { [check: string]: unknown } = {};
 
     ticked.forced = forged;
+    forcing = true;
     ticked.medicOffered =
       h.promotionRequirements(h.MedicPromotion, null, promotionDeps) !== null;
 
@@ -682,39 +699,41 @@ const watch = async (): Promise<void> => {
         return cityBuild.check();
       };
 
-    try {
-      // Built here, and taken away once the Warrior is made, so that it changes nothing else forced below (Civ2's
-      //  Barracks heal a land unit fully, and give a unit made in the city experience).
-      const built = defaultGame.cityImprovements
-          .getByCity(city)
-          .some(
-            (improvement: any) =>
-              typeNameOf(improvement.constructor) === 'Barracks'
-          )
-          ? null
-          : buildNow('Barracks'),
-        fromBuilding = ticked.xpByCause.building ?? 0,
-        recruit = buildNow('Warrior');
+    // Built here, and taken away once the Warrior is made (or making it fails), so that it changes nothing else forced
+    //  below (Civ2's Barracks heal a land unit fully, and give a unit made in the city experience).
+    let built: any = null;
 
-      if (built !== null) {
-        defaultGame.cityImprovements.unregister(built);
-      }
+    try {
+      built = defaultGame.cityImprovements
+        .getByCity(city)
+        .some(
+          (improvement: any) =>
+            typeNameOf(improvement.constructor) === 'Barracks'
+        )
+        ? null
+        : buildNow('Barracks');
+
+      const fromBuilding = ticked.forcedXpByCause.building ?? 0,
+        recruit = buildNow('Warrior');
 
       forcedUnits.add(recruit);
       forged.barracks = {
         xp: experience.experienceOf(recruit, deps),
         level: experience.levelOf(recruit, deps),
         veteran: promotions.hasPromotion(recruit, Veteran, promotionDeps),
-        fromBuilding: (ticked.xpByCause.building ?? 0) - fromBuilding,
+        fromBuilding: (ticked.forcedXpByCause.building ?? 0) - fromBuilding,
       };
     } catch (error) {
       forged.barracks = (error as Error).message;
+    } finally {
+      if (built !== null) {
+        defaultGame.cityImprovements.unregister(built);
+      }
     }
 
     // A unit owed a level, left to its player, whose seat the computer plays (every seat here is automated): it chooses
     //  its promotion.
     pupil = make('Musketman', city, player, city.tile(), null);
-    forcedUnits.delete(pupil);
     experience.gainExperience(pupil, 2, 'event', deps);
 
     // A unit with a promotion, old enough for Leonardo's Workshop to upgrade once the advances below are known.
@@ -817,7 +836,6 @@ const watch = async (): Promise<void> => {
 
       // A damaged unit of the computer player's own in its city: it rests there to heal, and is ordered to.
       patient = make('Musketman', city, player, city.tile(), null);
-      forcedUnits.delete(patient);
       patient.setDamage(maximum - Math.ceil(maximum / 3));
 
       pairFrom = turns;
@@ -844,7 +862,11 @@ const watch = async (): Promise<void> => {
       new Low(),
       new Effect((player: any): void => {
         if (ticked.forced === null) {
-          force(player);
+          try {
+            force(player);
+          } finally {
+            forcing = false;
+          }
 
           return;
         }

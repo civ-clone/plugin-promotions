@@ -320,8 +320,9 @@ const checks = [
       JSON.stringify(plain.players) === JSON.stringify(bare.players),
       plain.plainDigest === bare.plainDigest,
       bare.offered.includes('promotions'),
+      bare.present,
     ]),
-    SETS.map((set) => [set, [true, true, false]]),
+    SETS.map((set) => [set, [true, true, false, 0]]),
   ],
   [
     'unticked, a game has none of its rules, offers no unit Promote or Heal, and saves no add-on',
