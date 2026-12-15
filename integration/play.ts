@@ -1,0 +1,774 @@
+// One game, as a worker plays it, for `run.js`: a set with Promotions installed, through the worker's own receivers as
+//  the page drives them. Each scenario is a process of its own, as each game is a worker: plugins can't be unloaded.
+//
+//   plain <file>         the add-on installed and not ticked: play, save
+//   ticked <file>        ticked: play, save
+//   load <file>          load <file>, play on, report
+//   load-missing <file>  load <file> in a worker that doesn't have the add-on
+//
+// PROMOTIONS_SET names the set (the default set otherwise), PROMOTIONS_TURNS how many turns to play, PROMOTIONS_SEED
+//  the seed (1 by default) and PROMOTIONS_FORCE_TURN the turn the rare paths are forced on (10 by default).
+//
+// A game is played the same from the same seed: `seed.ts`, imported first, seeds the one generator the game draws
+//  from, and the game stops, and is counted and saved, inside the `turn:start` it stops on, never after a wait.
+import { SEED, mathRandomCalls } from './seed';
+import { readFileSync, writeFileSync } from 'fs';
+import Game from '@civ-clone/ui-worker-client/Game';
+import { createHash } from 'crypto';
+import { defaultGame } from '@civ-clone/core-game/defaultGame';
+import { instance as engine } from '@civ-clone/core-engine/Engine';
+import pluginSets from 'web-renderer/src/js/pluginSets';
+import { pluginsFrom } from '@civ-clone/ui-worker-client/Plugins';
+import { typeNameOf } from '@civ-clone/core-data-object/DataObject';
+
+const [scenario, file] = process.argv.slice(2) as [string, string],
+  TURNS = Number(process.env.PROMOTIONS_TURNS ?? 100),
+  SET = process.env.PROMOTIONS_SET ?? pluginSets.default,
+  FORCE_TURN = Number(process.env.PROMOTIONS_FORCE_TURN ?? 10),
+  // How many turns the pair of damaged units is watched for once it's made.
+  HEAL_TURNS = 15;
+
+let turns = 0,
+  // What runs as each turn starts: the checks, and the end of the game.
+  everyTurn: (() => void)[] = [];
+
+engine.on('turn:start', (): void => {
+  turns++;
+
+  everyTurn.forEach((check) => check());
+});
+
+const live = (): any[] =>
+  defaultGame.units.entries().filter((unit: any) => !unit.destroyed());
+
+// What's to be checked in a game with the add-on, filled in by `watch`.
+const ticked = {
+  // Experience gained, by cause.
+  xpByCause: {} as { [cause: string]: number },
+  // Promotions taken, by promotion, and how many by each player.
+  taken: {} as { [promotion: string]: number },
+  takenByPlayer: {} as { [player: string]: number },
+  // The units seen with Veteran that can gain experience, with experience that can't, and with levels or promotions
+  //  that don't agree (a level taken twice).
+  veteranOnXp: [] as string[],
+  xpOnClassless: [] as string[],
+  levelProblems: [] as string[],
+  // The most experience and levels any unit had.
+  mostXp: 0,
+  mostLevels: 0,
+  // Units upgraded, and those whose experience or promotions an upgrade lost.
+  upgraded: 0,
+  upgradedWithPromotions: 0,
+  upgradeLost: [] as string[],
+  upgradeCauses: {} as { [cause: string]: number },
+  // The rare paths, forced on `FORCE_TURN`.
+  forced: null as null | { [check: string]: unknown },
+  heal: [] as [number, number, boolean, boolean][],
+  healWake: null as null | boolean,
+  healMaximum: 0,
+  // The units a Heal order was given to by the computer players, over the game.
+  healOrders: 0,
+  // Medic and the Heal order offered in the game at all.
+  medicOffered: null as null | boolean,
+};
+
+const unticked = {
+  // Units offered PromoteUnit or HealUnit in a game without the add-on, sampled every 10 turns.
+  offered: [] as string[],
+  sampled: 0,
+};
+
+// Every live unit, as a digest of what promotions keep: its type, where it is, its damage, experience, levels and
+//  promotions. Equal digests from two runs say they played the same.
+const digestOf = (rows: unknown[]): string =>
+  createHash('sha256').update(JSON.stringify(rows)).digest('hex').slice(0, 16);
+
+const receivers = new Map<string, (data: any, meta?: any) => void>(),
+  sent: { channel: string; data: any }[] = [],
+  replies: { channel: string; data: any; id: number }[] = [],
+  transport: any = {
+    receive: (channel: string, handler: (data: any) => void) => {
+      receivers.set(channel, handler);
+
+      return () => {};
+    },
+    receiveOnce: () => () => {},
+    reply: (channel: string, data: any, id: number) => {
+      replies.push({ channel, data, id });
+    },
+    request: () => new Promise(() => {}),
+    send: (channel: string, data: any) => {
+      sent.push({ channel, data });
+    },
+  },
+  until = async (done: () => boolean, tries = 120000): Promise<boolean> => {
+    for (let i = 0; i < tries; i++) {
+      if (done()) {
+        return true;
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+
+    return false;
+  },
+  ask = async (channel: string, data: unknown): Promise<any> => {
+    const id = 1000 + replies.length + sent.length;
+
+    receivers.get(channel)!(data, { id });
+
+    let answered: { data: any } | undefined, refused: any;
+
+    await until(() => {
+      answered = replies.find((candidate) => candidate.id === id);
+      refused = sent.find(
+        (candidate) =>
+          candidate.channel === 'requestFailed' && candidate.data?.id === id
+      );
+
+      return answered !== undefined || refused !== undefined;
+    });
+
+    if (answered === undefined) {
+      throw new Error(refused?.data?.message ?? `${channel} wasn't answered`);
+    }
+
+    return answered.data;
+  },
+  saved = (): any => {
+    receivers.get('save')!({ name: 'promotions' });
+
+    const message = [...sent]
+      .reverse()
+      .find(({ channel }) => channel === 'saveGame');
+
+    return message ? JSON.parse(message.data.data) : null;
+  },
+  loadFinished = (): boolean =>
+    sent.some(
+      ({ channel, data }) =>
+        channel === 'loadFailed' ||
+        (channel === 'notification' &&
+          typeof data === 'string' &&
+          data.startsWith('loaded'))
+    ),
+  loadFailure = (): string | null =>
+    sent.find(({ channel }) => channel === 'loadFailed')?.data?.message ?? null,
+  // How many of the add-on's rules are in this game.
+  present = (): number =>
+    defaultGame.rules
+      .entries()
+      .filter((rule) => /^promotions(-civ[12])?:/.test(rule.id() ?? '')).length,
+  report = (what: object): void => {
+    process.stdout.write(`\n${JSON.stringify(what)}\n`);
+    process.exit(0);
+  },
+  workerErrors = () =>
+    sent
+      .filter(({ channel }) => channel === 'workerError')
+      .map(({ data }) => data);
+
+/** Ends the game where it is, on the turn it reaches `turn`: `done` runs inside that turn's `turn:start`. */
+const stopAt = (turn: number, done: () => void): void => {
+  everyTurn.push(() => {
+    if (turns >= turn) {
+      done();
+    }
+  });
+};
+
+// The add-on's helpers, once it's in the game: importing the packages any sooner would be harmless (they register
+//  nothing on import), but the add-on's own modules register it.
+const helpers = async () => {
+  const experience = await import('@civ-clone/base-unit-experience/experience'),
+    promotions = await import('@civ-clone/core-unit-promotion/promotions'),
+    { promotions: addOnPromotions } = await import(
+      '@civ-clone/promotions/Promotions'
+    ),
+    { MedicPromotion } = await import('@civ-clone/promotions/Promotions'),
+    { promotionRequirements } = await import(
+      '@civ-clone/core-unit-promotion/allowed'
+    ),
+    { default: Veteran } = await import(
+      '@civ-clone/base-unit-improvement-veteran/UnitImprovements/Veteran'
+    ),
+    deps = experience.experienceDependencies(defaultGame as never),
+    promotionDeps = {
+      ruleRegistry: defaultGame.rules,
+      unitImprovementRegistry: defaultGame.unitImprovements,
+    },
+    chosen = (unit: any): string[] =>
+      promotions
+        .promotionsOf(unit, promotionDeps)
+        .filter((promotion: any) =>
+          addOnPromotions.includes(promotion.constructor)
+        )
+        .map((promotion: any) => typeNameOf(promotion.constructor));
+
+  return {
+    experience,
+    promotions,
+    addOnPromotions,
+    MedicPromotion,
+    promotionRequirements,
+    Veteran,
+    deps,
+    promotionDeps,
+    chosen,
+  };
+};
+
+// Every live unit's promotions and experience, for a digest: what a save keeps of them.
+const unitRows = async (): Promise<unknown[]> => {
+  const { experience, promotions, deps, promotionDeps } = await helpers();
+
+  return live()
+    .map((unit: any) => [
+      unit.id(),
+      typeNameOf(unit.constructor),
+      unit.tile().x(),
+      unit.tile().y(),
+      unit.damage(),
+      experience.experienceOf(unit, deps),
+      experience.levelsTakenOf(unit, deps),
+      promotions
+        .promotionsOf(unit, promotionDeps)
+        .map((promotion: any) => typeNameOf(promotion.constructor))
+        .sort(),
+    ])
+    .sort((a: any, b: any) => String(a[0]).localeCompare(String(b[0])));
+};
+
+// Watches what the add-on does, once it is in the game.
+const watch = async (): Promise<void> => {
+  const h = await helpers(),
+    { experience, promotions, deps, promotionDeps, chosen, Veteran } = h,
+    { default: TurnStart } = await import(
+      '@civ-clone/core-player/Rules/TurnStart'
+    ),
+    { default: Low } = await import('@civ-clone/core-rule/Priorities/Low'),
+    { default: Effect } = await import('@civ-clone/core-rule/Effect'),
+    { default: ExperienceGained } = await import(
+      '@civ-clone/base-unit-experience/Rules/ExperienceGained'
+    ),
+    { default: PromotionTaken } = await import(
+      '@civ-clone/core-unit-promotion/Rules/PromotionTaken'
+    ),
+    { default: HealUnit } = await import(
+      '@civ-clone/base-unit-action-heal/HealUnit'
+    ),
+    { upgradeUnit } = await import(
+      '@civ-clone/base-unit-upgrade/lib/upgradeUnits'
+    ),
+    { hasHitPoints } = await import(
+      '@civ-clone/core-unit-promotion/capabilities'
+    ),
+    { offeredPromotions } = await import(
+      '@civ-clone/base-unit-action-promote/promote'
+    ),
+    { Healing: healingBusy } = await import(
+      '@civ-clone/base-unit-action-heal/Rules/Healing'
+    );
+
+  // Each unit's experience and promotions as the turn started, for what an upgrade keeps.
+  const before = new Map<string, { xp: number; promotions: string[] }>();
+
+  const check = (): void => {
+    live().forEach((unit: any): void => {
+      const id = String(unit.id()),
+        name = `${typeNameOf(unit.constructor)}#${id}@${turns}`,
+        xp = experience.experienceOf(unit, deps),
+        can = experience.canGainExperience(unit, deps),
+        taken = experience.levelsTakenOf(unit, deps),
+        level = experience.levelOf(unit, deps),
+        mine = chosen(unit);
+
+      if (can && promotions.hasPromotion(unit, Veteran, promotionDeps)) {
+        ticked.veteranOnXp.push(name);
+      }
+
+      if (!can && xp > 0) {
+        ticked.xpOnClassless.push(name);
+      }
+
+      if (
+        mine.length !== taken ||
+        taken > level ||
+        new Set(mine).size !== mine.length
+      ) {
+        ticked.levelProblems.push(
+          `${name}: ${JSON.stringify({ mine, taken, level, xp })}`
+        );
+      }
+
+      ticked.mostXp = Math.max(ticked.mostXp, xp);
+      ticked.mostLevels = Math.max(ticked.mostLevels, taken);
+
+      before.set(id, { xp, promotions: mine });
+    });
+  };
+
+  everyTurn.push(check);
+
+  engine.on('unit:upgraded', (...args: any[]): void => {
+    const [unit] = args,
+      cause = args[3],
+      kind =
+        cause?.kind === 'wonder'
+          ? `wonder:${typeNameOf(cause.Wonder)}`
+          : cause?.kind ?? 'none',
+      was = before.get(String(unit.id()));
+
+    ticked.upgraded++;
+    ticked.upgradeCauses[kind] = (ticked.upgradeCauses[kind] ?? 0) + 1;
+
+    if (was === undefined) {
+      return;
+    }
+
+    if (was.promotions.length > 0) {
+      ticked.upgradedWithPromotions++;
+    }
+
+    const now = chosen(unit);
+
+    if (
+      experience.experienceOf(unit, deps) < was.xp ||
+      !was.promotions.every((promotion) => now.includes(promotion))
+    ) {
+      ticked.upgradeLost.push(
+        `${typeNameOf(unit.constructor)}#${unit.id()}: ${JSON.stringify({
+          was,
+          now,
+        })}`
+      );
+    }
+  });
+
+  const playerOf = (unit: any): string => String(unit.player().id());
+
+  defaultGame.rules.register(
+    new ExperienceGained(
+      'promotions-integration:unit/experience-gained/count',
+      new Effect((unit: any, amount: number, cause: string): void => {
+        ticked.xpByCause[cause] = (ticked.xpByCause[cause] ?? 0) + amount;
+      })
+    ),
+    new PromotionTaken(
+      'promotions-integration:unit/promotion-taken/count',
+      new Effect((unit: any, promotion: any): void => {
+        const name = typeNameOf(promotion.constructor);
+
+        ticked.taken[name] = (ticked.taken[name] ?? 0) + 1;
+        ticked.takenByPlayer[playerOf(unit)] =
+          (ticked.takenByPlayer[playerOf(unit)] ?? 0) + 1;
+      })
+    )
+  );
+
+  // The Heal orders the computer players give.
+  const perform = HealUnit.prototype.perform;
+
+  HealUnit.prototype.perform = function (this: any, ...args: any[]) {
+    if (!forcedUnits.has(this.unit())) {
+      ticked.healOrders++;
+    }
+
+    return perform.apply(this, args as never);
+  };
+
+  const typeNamed = (name: string): any =>
+      defaultGame.availableCityBuildItems
+        .entries()
+        .find((Item: any) => typeNameOf(Item) === name),
+    actionNamed = (unit: any, name: string): any =>
+      unit
+        .actions(unit.tile())
+        .find((action: any) => typeNameOf(action.sourceClass()) === name),
+    targetsOf = (action: any): string[] =>
+      defaultGame.additionalData
+        .getByType(action.sourceClass())
+        .find((data: any) => data.key() === 'targets')
+        ?.data(action) ?? [],
+    make = (name: string, city: any, player: any): any => {
+      const Type = typeNamed(name),
+        unit = new Type(city, player, city.tile(), defaultGame.rules);
+
+      defaultGame.units.register(unit);
+      forcedUnits.add(unit);
+
+      return unit;
+    },
+    forcedUnits = new Set<any>();
+
+  // The unit with a promotion that Leonardo's Workshop is to upgrade, once it gets to it.
+  let leonardo: null | { unit: any; before: object; from: number } = null;
+
+  let pair: [any, any] | null = null,
+    pairFrom = 0,
+    pairPlayer: any = null;
+
+  // The rare paths a short game may not reach, forced once, as the first player with a city starts `FORCE_TURN`:
+  //  after the game's own turn-start rules (healing, the Heal order's wake), so what they did is what's read.
+  const force = (player: any): void => {
+    const [city] = defaultGame.cities.getByPlayer(player);
+
+    if (ticked.forced !== null || turns < FORCE_TURN || city === undefined) {
+      return;
+    }
+
+    const forged: { [check: string]: unknown } = {};
+
+    ticked.forced = forged;
+    ticked.medicOffered =
+      h.promotionRequirements(h.MedicPromotion, null, promotionDeps) !== null;
+
+    // A unit owed a level, sent choices that aren't on offer, as a forged or stale request would be: none is taken.
+    const chooser = make('Musketman', city, player);
+
+    experience.gainExperience(chooser, 2, 'event', deps);
+
+    const promote = actionNamed(chooser, 'PromoteUnit'),
+      targets = promote === undefined ? [] : targetsOf(promote),
+      forgeries = [
+        'CombatIIIPromotion',
+        'Veteran',
+        'BroadsidePromotion',
+        'NotAPromotion',
+      ].filter((choice) => !targets.includes(choice));
+
+    forged.offered = promote !== undefined;
+    forged.targets = targets;
+    forged.forgedListed = forgeries.filter((choice) =>
+      targets.includes(choice)
+    );
+
+    forgeries.forEach((choice) => promote?.perform(choice));
+
+    forged.afterForged = {
+      promotions: chosen(chooser),
+      levels: experience.levelsTakenOf(chooser, deps),
+    };
+
+    // The first choice, then the same again, stale: one is taken.
+    promote?.perform(targets[0]);
+    promote?.perform(targets[0]);
+
+    forged.afterChosen = {
+      promotions: chosen(chooser),
+      levels: experience.levelsTakenOf(chooser, deps),
+    };
+
+    // An upgrade, as a paid one is made: experience and promotions are kept.
+    const xp = experience.experienceOf(chooser, deps),
+      kept = chosen(chooser);
+
+    upgradeUnit(
+      chooser,
+      typeNamed('Rifleman'),
+      { kind: 'paid', cost: 0 } as never,
+      {
+        ruleRegistry: defaultGame.rules,
+        transportRegistry: defaultGame.transports,
+        transportRuleRegistry: defaultGame.rules,
+      } as never
+    );
+
+    forged.upgrade = {
+      type: typeNameOf(chooser.constructor),
+      xpKept: experience.experienceOf(chooser, deps) === xp,
+      promotionsKept: JSON.stringify(chosen(chooser)) === JSON.stringify(kept),
+    };
+
+    // A unit with a promotion, old enough for Leonardo's Workshop to upgrade once the advances below are known.
+    const old = make('Warrior', city, player);
+
+    experience.gainExperience(old, 2, 'event', deps);
+    actionNamed(old, 'PromoteUnit')?.perform(
+      offeredPromotions(old, defaultGame as never)
+        .map((P: any) => typeNameOf(P))
+        .at(0)
+    );
+
+    const oldBefore = {
+      xp: experience.experienceOf(old, deps),
+      promotions: chosen(old),
+    };
+
+    // Leonardo's Workshop, where the set has it, built in the city with the advances that make the Warrior obsolete.
+    const Wonder = typeNamed('LeonardosWorkshop');
+
+    if (Wonder !== undefined) {
+      const research = defaultGame.playerResearch.getByPlayer(player),
+        cityBuild = defaultGame.cityBuilds.getByCity(city);
+
+      defaultGame.advances
+        .entries()
+        .filter((Advance: any) =>
+          ['Invention', 'BronzeWorking', 'Gunpowder', 'Feudalism'].includes(
+            typeNameOf(Advance)
+          )
+        )
+        .forEach((Advance: any) => research.addAdvance(Advance));
+
+      cityBuild.build(Wonder as never);
+      cityBuild
+        .progress()
+        .add(cityBuild.cost().value(), 'promotions-integration');
+      cityBuild.check();
+
+      leonardo = { unit: old, before: oldBefore, from: turns };
+      forged.leonardoBuilt = true;
+    }
+
+    // Two damaged units of the same kind side by side in the city, one ordered to heal and one asleep: they heal
+    //  alike, and the one healing is woken once it's whole.
+    if (hasHitPoints(defaultGame as never)) {
+      const healing = make('Musketman', city, player),
+        resting = make('Musketman', city, player),
+        [, maximum] = healing.hitPoints();
+
+      ticked.healMaximum = maximum;
+
+      healing.setDamage(maximum - Math.ceil(maximum / 5));
+      resting.setDamage(maximum - Math.ceil(maximum / 5));
+
+      const heal = actionNamed(healing, 'HealUnit');
+
+      forged.healOffered = heal !== undefined;
+      heal?.perform();
+      actionNamed(resting, 'Sleep')?.perform();
+
+      pair = [healing, resting];
+      pairFrom = turns;
+      pairPlayer = player;
+      ticked.heal.push([
+        healing.damage(),
+        resting.damage(),
+        healing.busy() instanceof healingBusy,
+        false,
+      ]);
+    }
+  };
+
+  defaultGame.rules.register(
+    new TurnStart(
+      'promotions-integration:player/turn-start/force',
+      new Low(),
+      new Effect((player: any): void => {
+        if (ticked.forced === null) {
+          force(player);
+
+          return;
+        }
+
+        if (
+          leonardo !== null &&
+          (ticked.forced as any).leonardo === undefined &&
+          typeNameOf(leonardo.unit.constructor) !== 'Warrior'
+        ) {
+          (ticked.forced as any).leonardo = {
+            before: leonardo.before,
+            type: typeNameOf(leonardo.unit.constructor),
+            xp: experience.experienceOf(leonardo.unit, deps),
+            promotions: chosen(leonardo.unit),
+            turns: turns - leonardo.from,
+          };
+        }
+
+        if (pair === null || player !== pairPlayer) {
+          return;
+        }
+
+        if (turns > pairFrom + HEAL_TURNS) {
+          return;
+        }
+
+        const [healing, resting] = pair;
+
+        ticked.heal.push([
+          healing.damage(),
+          resting.damage(),
+          healing.busy() instanceof healingBusy,
+          healing.destroyed() || resting.destroyed(),
+        ]);
+
+        if (healing.damage() === 0 && ticked.healWake === null) {
+          ticked.healWake = !(healing.busy() instanceof healingBusy);
+        }
+      })
+    )
+  );
+};
+
+// In a game without the add-on: no unit is ever offered the Promote or Heal order.
+const watchUnticked = (): void => {
+  everyTurn.push((): void => {
+    if (turns % 10 !== 0) {
+      return;
+    }
+
+    unticked.sampled++;
+
+    live().forEach((unit: any): void => {
+      unit
+        .actions()
+        .map((action: any) => typeNameOf(action.sourceClass()))
+        .filter((name: string) => ['PromoteUnit', 'HealUnit'].includes(name))
+        .forEach((name: string) => unticked.offered.push(`${name}@${turns}`));
+    });
+  });
+};
+
+console.error = () => {};
+console.warn = () => {};
+
+const withoutPromotions = {
+  ...pluginSets,
+  addOns: pluginSets.addOns.filter(({ id }) => id !== 'promotions'),
+};
+
+new Game(
+  transport,
+  pluginsFrom(
+    (scenario === 'load-missing' ? withoutPromotions : pluginSets) as never
+  )
+);
+
+(async (): Promise<void> => {
+  receivers.get('setOption')!({ name: 'automateLocalPlayer', value: true });
+
+  if (scenario === 'plain' || scenario === 'ticked') {
+    const offered = await ask('pluginSets', []);
+
+    await ask('choosePluginSet', {
+      id: SET,
+      addOns: scenario === 'ticked' ? ['promotions'] : [],
+    });
+
+    if (scenario === 'ticked') {
+      await watch();
+    } else {
+      watchUnticked();
+    }
+
+    Object.entries({
+      width: 40,
+      // Even, as a staggered isometric world (the Civ2 sets') must be to wrap north to south.
+      height: 26,
+      difficulty: 'Chieftain',
+      seats: [{ kind: 'human' }, { kind: 'computer' }, { kind: 'computer' }],
+    }).forEach(([option, value]) =>
+      receivers.get('setOption')!({ name: option, value })
+    );
+
+    // Everything the report needs is read here, in the `turn:start` the game stops on.
+    const h = scenario === 'ticked' ? await helpers() : null;
+
+    stopAt(TURNS, (): void => {
+      const written = saved();
+
+      writeFileSync(file, JSON.stringify(written));
+
+      const units =
+        h === null
+          ? null
+          : live()
+              .map((unit: any) => [
+                unit.id(),
+                typeNameOf(unit.constructor),
+                unit.tile().x(),
+                unit.tile().y(),
+                unit.damage(),
+                h.experience.experienceOf(unit, h.deps),
+                h.experience.levelsTakenOf(unit, h.deps),
+                h.promotions
+                  .promotionsOf(unit, h.promotionDeps)
+                  .map((promotion: any) => typeNameOf(promotion.constructor))
+                  .sort(),
+              ])
+              .sort((a: any, b: any) =>
+                String(a[0]).localeCompare(String(b[0]))
+              );
+
+      report({
+        seed: SEED,
+        offered: (offered.addOns ?? []).map(({ id }: { id: string }) => id),
+        offeredFor:
+          pluginSets.addOns.find(({ id }) => id === 'promotions')?.sets ?? [],
+        set: SET,
+        turns,
+        present: present(),
+        players: defaultGame.players
+          .entries()
+          .map((player: any) => [
+            String(player.id()),
+            defaultGame.cities.getByPlayer(player).length,
+            defaultGame.units
+              .getByPlayer(player)
+              .filter((u: any) => !u.destroyed()).length,
+          ]),
+        ticked: scenario === 'ticked' ? ticked : null,
+        unticked: scenario === 'plain' ? unticked : null,
+        digest: units === null ? null : digestOf(units),
+        unitCount: units?.length ?? null,
+        addOns: written.addOns ?? null,
+        also: written.also ?? null,
+        inManifest: written.engine.plugins['@civ-clone/promotions'] ?? null,
+        uiPackages: (() => {
+          const data = sent.find(({ channel }) => channel === 'gameData')?.data;
+
+          return data?.objects?.[data.hierarchy?.['#ref']]?.uiPackages ?? null;
+        })(),
+        mathRandomCalls: mathRandomCalls(),
+        workerErrors: workerErrors(),
+      });
+    });
+
+    receivers.get('start')!(null);
+
+    // The game ends itself in `stopAt`: this only gives up on one that never gets there.
+    await until(() => false, 360000);
+
+    throw new Error(
+      `the game never reached turn ${TURNS}: ${JSON.stringify(workerErrors())}`
+    );
+  }
+
+  const read = JSON.parse(readFileSync(file, 'utf8'));
+
+  receivers.get('load')!({ data: JSON.stringify(read) });
+
+  await until(loadFinished);
+
+  const failure = loadFailure();
+
+  if (failure !== null) {
+    report({ failure, present: present() });
+
+    return;
+  }
+
+  const hasAddOn = present() > 0,
+    atLoad = hasAddOn ? digestOf(await unitRows()) : null,
+    turnsAtLoad = turns;
+
+  stopAt(turnsAtLoad + 5, (): void =>
+    report({
+      failure,
+      present: present(),
+      digestAtLoad: atLoad,
+      turnsPlayed: turns - turnsAtLoad,
+      workerErrors: workerErrors(),
+    })
+  );
+
+  await until(() => false, 360000);
+
+  throw new Error('the loaded game never played 5 turns');
+})().catch((error: Error) => {
+  process.stdout.write(
+    `\n${JSON.stringify({ error: error.message, stack: error.stack })}\n`
+  );
+  process.exit(1);
+});

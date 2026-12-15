@@ -1,0 +1,438 @@
+#!/usr/bin/env node
+// Plays Promotions in a checkout of civ-clone/web-renderer, as a player who installs it would:
+//
+//   node integration/run.js <web-renderer checkout>
+//
+// It copies this repository's packages into the checkout's `node_modules/@civ-clone` (built first: `npm run build`),
+// regenerates the checkout's plugin list, so the add-on is found as any installed one is, and plays each scenario of
+// `play.ts` as a process of its own, in civ1, civ1-enhanced, civ2 and civ2-enhanced. The checkout must be installed
+// (`pnpm install`), with the engine packages the add-on needs (web-renderer's own install of the add-on brings them);
+// nothing of it is committed.
+//
+// Every game is seeded (PROMOTIONS_SEED, 1 by default), and the first is played twice: the same seed must play the
+// same game, or nothing else here can be trusted.
+
+const { execFileSync } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const webRenderer = path.resolve(process.argv[2] ?? '');
+
+if (!fs.existsSync(path.join(webRenderer, 'buildPluginList.js'))) {
+  process.stderr.write(
+    'usage: node integration/run.js <web-renderer checkout>\n'
+  );
+  process.exit(2);
+}
+
+const here = path.resolve(__dirname, '..'),
+  installedIn = (name) =>
+    path.join(webRenderer, 'node_modules', '@civ-clone', name),
+  installed = installedIn('promotions');
+
+// What the add-on needs of the engine, which an older checkout may not have: refused here rather than played wrong.
+const missing = [
+  'base-strategy-promotion',
+  'base-unit-action-heal',
+  'base-unit-action-promote',
+  'base-unit-experience',
+  'core-unit-promotion',
+].filter(
+  (name) => !fs.existsSync(path.join(installedIn(name), 'package.json'))
+);
+
+if (missing.length > 0) {
+  process.stderr.write(
+    `the checkout doesn't have ${missing.join(
+      ', '
+    )}: install a web-renderer that offers Promotions\n`
+  );
+  process.exit(2);
+}
+
+// Real directories, not links: their imports must resolve from the checkout's `node_modules`, so the game has one
+//  copy of each engine and UI package.
+// Each run's copy is the packages as they are now: a file an earlier run copied that they no longer have is taken
+//  out, file by file, or the build would take it.
+const filesIn = (directory) =>
+  fs.existsSync(directory)
+    ? fs
+        .readdirSync(directory, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) =>
+          path.relative(directory, path.join(entry.parentPath, entry.name))
+        )
+    : [];
+
+fs.readdirSync(path.join(here, 'packages')).forEach((name) => {
+  // A link (the release web-renderer installs) would be written through, into whatever it points at. The link alone
+  //  is taken out, never what it points at, and the packages as they are here go in its place.
+  const link = (() => {
+    try {
+      return fs.lstatSync(installedIn(name)).isSymbolicLink();
+    } catch {
+      return false;
+    }
+  })();
+
+  if (link) {
+    fs.unlinkSync(installedIn(name));
+  }
+
+  const source = path.join(here, 'packages', name),
+    target = installedIn(name),
+    copied = (file) =>
+      !file.split(path.sep).includes('tests') &&
+      !file.split(path.sep).includes('node_modules'),
+    wanted = new Set(filesIn(source).filter(copied));
+
+  filesIn(target)
+    .filter((file) => !wanted.has(file))
+    .forEach((file) => fs.unlinkSync(path.join(target, file)));
+
+  wanted.forEach((file) => {
+    fs.mkdirSync(path.dirname(path.join(target, file)), { recursive: true });
+    fs.copyFileSync(path.join(source, file), path.join(target, file));
+  });
+});
+
+['buildPluginList.js', 'buildTranslationList.js'].forEach((script) =>
+  execFileSync(process.execPath, [script], {
+    cwd: webRenderer,
+    stdio: 'ignore',
+  })
+);
+
+// A UI package imports only what web-renderer's packages export, each as a peer (its own suite, which checks every
+//  installed outside UI package).
+const packagesCheck = (() => {
+  try {
+    return execFileSync('npm', ['run', '--silent', 'test:packages'], {
+      cwd: webRenderer,
+      encoding: 'utf8',
+    });
+  } catch (error) {
+    return (error.stdout || '') + (error.stderr || '');
+  }
+})();
+
+const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'promotions-')),
+  bundle = path.join(directory, 'play.js');
+
+// Beside the installed package, so that the driver's imports resolve from the checkout, as the plugin's do: one copy
+//  of each module. `seed.ts` goes with it, as `play.ts` imports it first.
+const driver = path.join(installed, '.integration', 'play.ts');
+
+fs.mkdirSync(path.dirname(driver), { recursive: true });
+['play.ts', 'seed.ts'].forEach((file) =>
+  fs.copyFileSync(
+    path.join(__dirname, file),
+    path.join(path.dirname(driver), file)
+  )
+);
+
+require(path.join(webRenderer, 'node_modules', 'esbuild')).buildSync({
+  entryPoints: [driver],
+  bundle: true,
+  keepNames: true,
+  platform: 'node',
+  format: 'cjs',
+  target: 'node18',
+  outfile: bundle,
+  logLevel: 'error',
+  alias: { 'web-renderer': webRenderer },
+});
+
+const play = (scenario, file, env = {}) => {
+  const output = execFileSync(process.execPath, [bundle, scenario, file], {
+    cwd: webRenderer,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+    env: { ...process.env, ...env },
+  });
+
+  return JSON.parse(output.trim().split('\n').slice(-1)[0]);
+};
+
+const SETS = ['civ1', 'civ1-enhanced', 'civ2', 'civ2-enhanced'],
+  fileOf = (name) => path.join(directory, `${name}.json`),
+  played = Object.fromEntries(
+    SETS.map((set) => [
+      set,
+      {
+        plain: play('plain', fileOf(`${set}-plain`), { PROMOTIONS_SET: set }),
+        ticked: play('ticked', fileOf(`${set}-ticked`), {
+          PROMOTIONS_SET: set,
+        }),
+      },
+    ])
+  ),
+  [first] = SETS,
+  again = play('ticked', fileOf(`${first}-again`), { PROMOTIONS_SET: first }),
+  loads = Object.fromEntries(
+    SETS.map((set) => [
+      set,
+      {
+        ticked: play('load', fileOf(`${set}-ticked`), { PROMOTIONS_SET: set }),
+        plain: play('load', fileOf(`${set}-plain`), { PROMOTIONS_SET: set }),
+        missing: play('load-missing', fileOf(`${set}-ticked`), {
+          PROMOTIONS_SET: set,
+        }),
+        missingPlain: play('load-missing', fileOf(`${set}-plain`), {
+          PROMOTIONS_SET: set,
+        }),
+      },
+    ])
+  );
+
+const each = (check) => SETS.map((set) => [set, check(played[set], set)]);
+
+// The two kinds of Civ2's sets: the only ones with hit points and healing, and so with Medic and the Heal order.
+const civ2 = (set) => set.startsWith('civ2');
+
+// The pair of damaged units forced on: alike until the one healing is whole, which wakes it. Healing is never more
+//  than it was (the resting one heals as Civ2 does; the one healing heals with it).
+const healChecks = ({ ticked }) => {
+  const rows = ticked.ticked.heal,
+    alike = rows.every(([healing, resting]) => healing === resting);
+
+  return {
+    healed: rows.length > 1 && rows.at(-1)[0] < rows[0][0],
+    alike,
+    healingAtFirst: rows[0]?.[2] ?? null,
+    wokenWhole: ticked.ticked.healWake,
+  };
+};
+
+const forcedChecks = ({ ticked }) => {
+  const forced = ticked.ticked.forced;
+
+  return forced === null
+    ? null
+    : {
+        offered: forced.offered,
+        forgedListed: forced.forgedListed,
+        forgedTookNothing: forced.afterForged,
+        oneTaken: [
+          forced.afterChosen.promotions.length,
+          forced.afterChosen.levels,
+        ],
+        upgradeKept: [
+          forced.upgrade.type,
+          forced.upgrade.xpKept,
+          forced.upgrade.promotionsKept,
+        ],
+      };
+};
+
+const all = (report) => report.ticked;
+
+const checks = [
+  [
+    'the add-on is offered for every set',
+    each(({ plain }) => plain.offered.includes('promotions')),
+    SETS.map((set) => [set, true]),
+  ],
+  [
+    'unticked, a game has none of its rules, offers no unit Promote or Heal, and saves no add-on',
+    each(({ plain }) => [
+      plain.present,
+      plain.unticked.offered.length,
+      plain.unticked.sampled > 0,
+      plain.addOns,
+      plain.inManifest,
+    ]),
+    SETS.map((set) => [set, [0, 0, true, null, null]]),
+  ],
+  [
+    'ticked, its rules are in the game, its save names it, and nothing draws from Math.random',
+    each(({ ticked }) => [
+      ticked.present > 0,
+      ticked.addOns,
+      ticked.inManifest !== null,
+      ticked.mathRandomCalls,
+    ]),
+    SETS.map((set) => [set, [true, ['promotions'], true, 0]]),
+  ],
+  [
+    'no worker errors',
+    each(({ plain, ticked }) => [plain.workerErrors, ticked.workerErrors]),
+    SETS.map((set) => [set, [[], []]]),
+  ],
+  [
+    'the same seed plays the same game',
+    [again.digest, again.turns, again.ticked.taken],
+    [
+      played[first].ticked.digest,
+      played[first].ticked.turns,
+      played[first].ticked.taken,
+    ],
+  ],
+  [
+    'units earn experience in battle, and computer players choose promotions with it',
+    each(({ ticked }) => [
+      (all(ticked).xpByCause.battle ?? 0) > 0,
+      Object.keys(all(ticked).takenByPlayer).length > 0,
+    ]),
+    SETS.map((set) => [set, [true, true]]),
+  ],
+  [
+    'no Veteran on a unit that can gain experience, no experience on one that can’t, no level taken twice',
+    each(({ ticked }) => [
+      all(ticked).veteranOnXp.slice(0, 3),
+      all(ticked).xpOnClassless.slice(0, 3),
+      all(ticked).levelProblems.slice(0, 3),
+    ]),
+    SETS.map((set) => [set, [[], [], []]]),
+  ],
+  [
+    'a unit owed a level is offered Promote; forged and stale choices take nothing; one choice takes one level',
+    each(forcedChecks),
+    SETS.map((set) => [
+      set,
+      {
+        offered: true,
+        forgedListed: [],
+        forgedTookNothing: { promotions: [], levels: 0 },
+        oneTaken: [1, 1],
+        upgradeKept: ['Rifleman', true, true],
+      },
+    ]),
+  ],
+  [
+    'Leonardo’s Workshop, where the set has it, upgrades a promoted unit keeping its experience and promotions',
+    each(({ ticked }) => {
+      const forced = all(ticked).forced,
+        leonardo = forced?.leonardo;
+
+      return forced?.leonardoBuilt !== true
+        ? null
+        : leonardo === undefined
+        ? 'not upgraded'
+        : [
+            leonardo.type !== 'Warrior',
+            leonardo.xp >= leonardo.before.xp,
+            JSON.stringify(leonardo.promotions) ===
+              JSON.stringify(leonardo.before.promotions),
+            leonardo.before.promotions.length,
+          ];
+    }),
+    each(({ ticked }) =>
+      all(ticked).forced?.leonardoBuilt === true ? [true, true, true, 1] : null
+    ),
+  ],
+  [
+    'Leonardo’s Workshop is in the Civ2 sets (from the Upgrades plugin)',
+    SETS.filter(civ2).map(
+      (set) => all(played[set].ticked).forced?.leonardoBuilt === true
+    ),
+    SETS.filter(civ2).map(() => true),
+  ],
+  [
+    'no upgrade loses a unit’s experience or promotions',
+    each(({ ticked }) => all(ticked).upgradeLost.slice(0, 3)),
+    SETS.map((set) => [set, []]),
+  ],
+  [
+    'Medic and the Heal order only where units have hit points',
+    each(({ ticked }) => [
+      all(ticked).medicOffered,
+      all(ticked).forced?.healOffered ?? false,
+    ]),
+    SETS.map((set) => [set, [civ2(set), civ2(set)]]),
+  ],
+  [
+    'a unit ordered to heal heals as one asleep beside it does (Civ2’s amounts), and wakes once whole',
+    each((report, set) => (civ2(set) ? healChecks(report) : null)),
+    SETS.map((set) => [
+      set,
+      civ2(set)
+        ? { healed: true, alike: true, healingAtFirst: true, wokenWhole: true }
+        : null,
+    ]),
+  ],
+  [
+    'a save made with it loads with it, with every unit’s experience and promotions as saved, and plays on',
+    SETS.map((set) => [
+      set,
+      [
+        loads[set].ticked.failure,
+        loads[set].ticked.digestAtLoad === played[set].ticked.digest,
+        loads[set].ticked.turnsPlayed >= 5,
+        loads[set].ticked.workerErrors,
+      ],
+    ]),
+    SETS.map((set) => [set, [null, true, true, []]]),
+  ],
+  [
+    'a save made with it is refused without it',
+    SETS.map((set) => [set, typeof loads[set].missing.failure === 'string']),
+    SETS.map((set) => [set, true]),
+  ],
+  [
+    'a save made without it is unaffected, with it installed or not',
+    SETS.map((set) => [
+      set,
+      [
+        loads[set].plain.failure,
+        loads[set].plain.present,
+        loads[set].missingPlain.failure,
+      ],
+    ]),
+    SETS.map((set) => [set, [null, 0, null]]),
+  ],
+  [
+    'whose UI packages import only what the renderer exports, as peers',
+    /^PASS packages/m.test(packagesCheck) ||
+      packagesCheck.trim().split('\n').slice(-12).join('\n'),
+    true,
+  ],
+];
+
+let failed = 0;
+
+checks.forEach(([label, actual, expected]) => {
+  const ok = JSON.stringify(actual) === JSON.stringify(expected);
+
+  failed += ok ? 0 : 1;
+
+  process.stdout.write(
+    `${ok ? '  ok  ' : '  FAIL'} ${label}${
+      ok
+        ? ''
+        : `: ${JSON.stringify(actual)} (expected ${JSON.stringify(expected)})`
+    }\n`
+  );
+});
+
+// What each game came to: experience by cause, promotions taken, and the most any unit had.
+SETS.forEach((set) => {
+  const { ticked } = played[set],
+    report = all(ticked);
+
+  process.stdout.write(
+    `  ${set}: ${ticked.turns} turns, ${
+      ticked.unitCount
+    } units; experience ${JSON.stringify(report.xpByCause)}; ${Object.values(
+      report.taken
+    ).reduce((total, count) => total + count, 0)} promotions ${JSON.stringify(
+      report.taken
+    )} by ${JSON.stringify(report.takenByPlayer)}; most ${
+      report.mostXp
+    } experience, ${report.mostLevels} levels; ${report.upgraded} upgrades (${
+      report.upgradedWithPromotions
+    } with promotions) ${JSON.stringify(report.upgradeCauses)}; ${
+      report.healOrders
+    } Heal orders; heal ${JSON.stringify(report.heal)} of ${
+      report.healMaximum
+    }\n`
+  );
+});
+
+process.stdout.write(
+  `\n${failed === 0 ? 'PASS' : 'FAIL'} promotions in web-renderer (${
+    checks.length - failed
+  }/${checks.length}, seed ${played[first].ticked.seed})\n`
+);
+process.exit(failed === 0 ? 0 : 1);
