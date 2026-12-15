@@ -408,6 +408,24 @@ const checks = [
     ]),
   ],
   [
+    'in a played game a unit on a Medic’s tile heals a step more than one beside it (a step is a tenth of its hit points)',
+    each(({ ticked }, set) => {
+      if (!civ2(set)) {
+        return null;
+      }
+
+      const [[a0, b0] = [], [a1, b1] = []] = all(ticked).medic,
+        step = Math.trunc(all(ticked).healMaximum / 10);
+
+      return a1 === undefined
+        ? 'not placed'
+        : !all(ticked).forced.medicChosen.includes('MedicPromotion')
+        ? 'no Medic'
+        : [a0 === b0, b0 - b1 + step === a0 - a1];
+    }),
+    SETS.map((set) => [set, civ2(set) ? [true, true] : null]),
+  ],
+  [
     'a save made with it loads with it, with every unit’s experience and promotions as saved, and plays on',
     SETS.map((set) => [
       set,
@@ -481,7 +499,7 @@ SETS.forEach((set) => {
       report.healOrders
     } Heal orders; heal ${JSON.stringify(report.heal)} of ${
       report.healMaximum
-    }\n`
+    }; Medic ${JSON.stringify(report.medic)}\n`
   );
 });
 

@@ -67,6 +67,9 @@ const ticked = {
   heal: [] as [number, number, boolean, boolean][],
   healWake: null as null | boolean,
   healMaximum: 0,
+  // Two damaged units asleep beside a city, one on a Medic's tile: their damage when made, and at the next two turns'
+  //  starts.
+  medic: [] as number[][],
   // The units a Heal order was given to by the computer players, over the game.
   healOrders: 0,
   // Units defeated in battle over the game.
@@ -404,9 +407,15 @@ const watch = async (): Promise<void> => {
         .getByType(action.sourceClass())
         .find((data: any) => data.key() === 'targets')
         ?.data(action) ?? [],
-    make = (name: string, city: any, player: any): any => {
+    make = (
+      name: string,
+      city: any,
+      player: any,
+      tile = city.tile(),
+      home: any = city
+    ): any => {
       const Type = typeNamed(name),
-        unit = new Type(city, player, city.tile(), defaultGame.rules);
+        unit = new Type(home, player, tile, defaultGame.rules);
 
       defaultGame.units.register(unit);
       forcedUnits.add(unit);
@@ -417,6 +426,8 @@ const watch = async (): Promise<void> => {
 
   // The unit with a promotion that Leonardo's Workshop is to upgrade, once it gets to it.
   let leonardo: null | { unit: any; before: object; from: number } = null;
+
+  let medicPair: [any, any] | null = null;
 
   let pair: [any, any] | null = null,
     pairFrom = 0,
@@ -557,6 +568,43 @@ const watch = async (): Promise<void> => {
       forged.restingAsleep = resting.busy() !== null;
 
       pair = [healing, resting];
+
+      // Two more, equally damaged and asleep, on two land tiles beside the city, one of them with a Medic: that one
+      //  heals a step more a turn, all else being equal.
+      const [withMedic, without] = city
+        .tile()
+        .getAdjacent()
+        .filter(
+          (tile: any) =>
+            tile.isLand() &&
+            defaultGame.cities.getByTile(tile) === null &&
+            defaultGame.units.getByTile(tile).length === 0
+        );
+
+      if (withMedic !== undefined && without !== undefined) {
+        // With no home city, so that no city's upkeep disbands them.
+        const medic = make('Musketman', city, player, withMedic, null),
+          healed = make('Musketman', city, player, withMedic, null),
+          unhealed = make('Musketman', city, player, without, null);
+
+        // Medic as a player gets it: three levels, Combat I and II first.
+        experience.gainExperience(medic, 10, 'event', deps);
+        ['CombatIPromotion', 'CombatIIPromotion', 'MedicPromotion'].forEach(
+          (choice) => actionNamed(medic, 'PromoteUnit')?.perform(choice)
+        );
+
+        forged.medicChosen = chosen(medic);
+
+        [medic, healed, unhealed].forEach((unit: any): void =>
+          actionNamed(unit, 'Sleep')?.perform()
+        );
+
+        healed.setDamage(maximum - Math.ceil(maximum / 5));
+        unhealed.setDamage(maximum - Math.ceil(maximum / 5));
+
+        medicPair = [healed, unhealed];
+        ticked.medic.push([healed.damage(), unhealed.damage()]);
+      }
       pairFrom = turns;
       pairPlayer = player;
       ticked.heal.push([
@@ -591,6 +639,14 @@ const watch = async (): Promise<void> => {
             promotions: chosen(leonardo.unit),
             turns: turns - leonardo.from,
           };
+        }
+
+        if (
+          medicPair !== null &&
+          player === pairPlayer &&
+          ticked.medic.length < 3
+        ) {
+          ticked.medic.push(medicPair.map((unit: any) => unit.damage()));
         }
 
         if (pair === null || player !== pairPlayer) {
