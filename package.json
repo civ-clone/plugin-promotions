@@ -8,7 +8,7 @@
     "prettier:check": "prettier --config .prettierrc --check 'packages/**/*.ts' 'integration/*.{ts,js}' README.md",
     "prettier:format": "prettier --config .prettierrc --write 'packages/**/*.ts' 'integration/*.{ts,js}' README.md",
     "pretest": "npm run ts:compile",
-    "test": "ts-mocha -p tsconfig.json 'packages/promotions-civ1/tests/*.test.ts' && ts-mocha -p tsconfig.json 'packages/promotions-civ2/tests/*.test.ts'",
+    "test": "ts-mocha -p tsconfig.json 'packages/promotions-civ1/tests/*.test.ts' && ts-mocha -p tsconfig.json 'packages/promotions-civ2/tests/*.test.ts' && ts-mocha -p tsconfig.json 'packages/ui-promotions/tests/*.test.ts'",
     "ts:compile": "tsc --build tsconfig.build.json"
   },
   "devDependencies": {

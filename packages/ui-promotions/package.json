@@ -34,6 +34,7 @@
     "@civ-clone/ui-hud": "*",
     "@civ-clone/ui-platform": "*",
     "@civ-clone/ui-protocol": "*",
+    "@civ-clone/ui-reports": "*",
     "@civ-clone/ui-worker-client": "*",
     "i18next": "*"
   }
