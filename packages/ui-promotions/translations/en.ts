@@ -82,7 +82,7 @@ i18next.addResources('en', 'default', {
     ])
   ),
   // What the web-renderer has no words for of the add-on's promotions, on their own pages: a strength against a class of
-  //  unit, and sight.
+  //  unit, and a flat yield (Sentry's sight).
   // Their classes are said as the add-on's `versus`, which the renderer has no clause for, so only here.
   'Civilopedia.effect.promotion.promotion_strength_mounted_base':
     '+{{percent}}% {{yield}} against mounted units',
@@ -90,10 +90,8 @@ i18next.addResources('en', 'default', {
     '+{{percent}}% {{yield}} against ships',
   'Civilopedia.effect.promotion.promotion_strength_aircraft_base':
     '+{{percent}}% {{yield}} against aircraft',
-  'Civilopedia.effect.promotion.unit_visibility_one':
-    'Sees {{count}} tile further',
-  'Civilopedia.effect.promotion.unit_visibility_other':
-    'Sees {{count}} tiles further',
+  'Civilopedia.effect.promotion.promotion_yield_flat': '+{{count}} {{yield}}',
+  'Civilopedia.class.Visibility': 'Sight',
   'Civilopedia.section.promotion': 'Promotions',
   'Civilopedia.kind.promotion': 'Promotion',
   'Civilopedia.name.PromoteUnit': 'Experience',

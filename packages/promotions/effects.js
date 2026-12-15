@@ -3,16 +3,13 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.effectRules = exports.promotionSight = exports.openGround = exports.roughGround = void 0;
+exports.effectRules = exports.openGround = exports.roughGround = void 0;
 const numbers_1 = require("./numbers");
 const Promotions_1 = require("./Promotions");
 const classes_1 = require("./classes");
 const effects_1 = require("@civ-clone/core-unit-promotion/effects");
 const Yields_1 = require("@civ-clone/core-unit/Yields");
-const Criterion_1 = __importDefault(require("@civ-clone/core-rule/Criterion"));
-const Description_1 = __importDefault(require("@civ-clone/core-rule/Description"));
 const Desert_1 = __importDefault(require("@civ-clone/base-terrain-desert/Desert"));
-const Effect_1 = __importDefault(require("@civ-clone/core-rule/Effect"));
 const Forest_1 = __importDefault(require("@civ-clone/base-terrain-forest/Forest"));
 const Grassland_1 = __importDefault(require("@civ-clone/base-terrain-grassland/Grassland"));
 const Hills_1 = __importDefault(require("@civ-clone/base-terrain-hills/Hills"));
@@ -21,8 +18,6 @@ const Mountains_1 = __importDefault(require("@civ-clone/base-terrain-mountains/M
 const Plains_1 = __importDefault(require("@civ-clone/base-terrain-plains/Plains"));
 const Swamp_1 = __importDefault(require("@civ-clone/base-terrain-swamp/Swamp"));
 const Tundra_1 = __importDefault(require("@civ-clone/base-terrain-tundra/Tundra"));
-const Yield_1 = require("@civ-clone/core-unit/Rules/Yield");
-const promotions_1 = require("@civ-clone/core-unit-promotion/promotions");
 const allowed_1 = require("@civ-clone/core-unit-promotion/allowed");
 /** Rough ground: where Rough ground's defence applies. */
 exports.roughGround = [
@@ -40,18 +35,6 @@ exports.openGround = [
     Tundra_1.default,
 ];
 const isOn = (tile, terrains) => terrains.some((TerrainType) => tile.terrain() instanceof TerrainType);
-/**
- * A unit `Yield` rule: a unit with `Promotion` sees `sight` tiles further. Described as `{ type: 'unit_visibility',
- *  subject: Promotion, value: sight }`.
- */
-const promotionSight = ({ id, Promotion: PromotionType, sight, }, game) => new Yield_1.Yield(id, new Criterion_1.default((unit, unitYield) => unitYield instanceof Yields_1.Visibility), new Criterion_1.default((unit) => (0, promotions_1.hasPromotion)(unit, PromotionType, {
-    unitImprovementRegistry: game.unitImprovements,
-})), new Effect_1.default((unit, unitYield) => unitYield.add(sight, PromotionType.name)), new Description_1.default({
-    type: 'unit_visibility',
-    subject: PromotionType,
-    value: sight,
-}));
-exports.promotionSight = promotionSight;
 /**
  * What each of the add-on's promotions does, as rules built by core-unit-promotion's builders, each with a
  *  `Description` for the Civilopedia. Medic's rule (`PromotionHealing`) only matters in a game whose healing asks it;
@@ -118,7 +101,12 @@ const effectRules = (game) => {
             Promotion: Promotions_1.MobilityPromotion,
             moves: numbers_1.MOBILITY_MOVES,
         }, dependencies),
-        (0, exports.promotionSight)({ id: id('sentry'), Promotion: Promotions_1.SentryPromotion, sight: numbers_1.SENTRY_SIGHT }, game),
+        (0, effects_1.promotionFlatYield)({
+            id: id('sentry'),
+            Promotion: Promotions_1.SentryPromotion,
+            value: numbers_1.SENTRY_SIGHT,
+            Yield: Yields_1.Visibility,
+        }, dependencies),
         (0, effects_1.promotionStrength)({
             id: id('broadside'),
             Promotion: Promotions_1.BroadsidePromotion,
