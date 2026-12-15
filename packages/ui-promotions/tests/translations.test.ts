@@ -22,4 +22,30 @@ describe('ui-promotions translations', (): void => {
       );
     });
   });
+
+  it("gives each promotion's icon a fallback of a letter for its line, and its level where the line has levels", (): void => {
+    const initials = promotions.map((PromotionType) =>
+        i18next.t(`Promotions.initial.${PromotionType.name}`)
+      ),
+      lineOf = (initial: string): string => initial.charAt(0);
+
+    initials.forEach((initial): void => {
+      expect(initial).to.match(/^[A-Z][1-9]?$/);
+    });
+
+    // Unique in the set, and each line's letter its own.
+    expect(new Set(initials).size).to.equal(initials.length);
+
+    promotions.forEach((PromotionType, index): void => {
+      const line = PromotionType.name.replace(/I*Promotion$/, '');
+
+      promotions.forEach((Other, otherIndex): void => {
+        if (Other.name.replace(/I*Promotion$/, '') !== line) {
+          expect(lineOf(initials[otherIndex]!)).to.not.equal(
+            lineOf(initials[index]!)
+          );
+        }
+      });
+    });
+  });
 });

@@ -11,8 +11,9 @@ i18next.addResources('en', 'unit', {
   'Action.PromoteUnit.label': 'Promote',
 });
 
-// Each promotion's name, the letters its icon falls back to in art without it, and what it does in a line, the numbers
-//  filled in from the add-on's own (`effectValues`).
+// Each promotion's name, what its icon falls back to in art without it, and what it does in a line, the numbers filled
+//  in from the add-on's own (`effectValues`). The fallback is a letter for its line, its own in the set (City assault's
+//  A for assault, Ace's F for fighter, Medic's H for healing), and the level where the line has levels.
 const names: { [promotion: string]: [string, string, string] } = {
   CombatIPromotion: ['Combat I', 'C1', '+{{percent}}% strength'],
   CombatIIPromotion: ['Combat II', 'C2', '+{{percent}}% more strength'],
@@ -55,18 +56,19 @@ const names: { [promotion: string]: [string, string, string] } = {
   ],
   PikeLinePromotion: [
     'Pike line',
-    'PL',
+    'P',
     '+{{percent}}% defense against mounted units',
   ],
-  MobilityPromotion: ['Mobility', 'Mo', '+{{count}} move'],
-  SentryPromotion: ['Sentry', 'Se', 'Sees {{count}} tile further'],
-  BroadsidePromotion: ['Broadside', 'Br', '+{{percent}}% attack against ships'],
-  AcePromotion: ['Ace', 'Ac', '+{{percent}}% attack against aircraft'],
-  MedicPromotion: ['Medic', 'Me', 'Units on its tile heal faster'],
+  MobilityPromotion: ['Mobility', 'M', '+{{count}} move'],
+  SentryPromotion: ['Sentry', 'S', 'Sees {{count}} tile further'],
+  BroadsidePromotion: ['Broadside', 'B', '+{{percent}}% attack against ships'],
+  AcePromotion: ['Ace', 'F', '+{{percent}}% attack against aircraft'],
+  MedicPromotion: ['Medic', 'H', 'Units on its tile heal faster'],
 };
 
 i18next.addResources('en', 'default', {
   'Promotions.title': 'Choose a promotion',
+  'Actions.PromotionAvailable.title': 'Choose a promotion',
   'Promotions.choose': 'Take {{promotion}}',
   'Promotions.experience': 'Experience',
   'Promotions.experienceOf': '{{xp}} / {{next}}',
@@ -103,7 +105,9 @@ i18next.addResources('en', 'default', {
 });
 
 i18next.addResources('en', 'notification', {
-  'Promotions.ready.title': 'Promotion',
+  // Named for the unit: each unit owed one has a notice of its own, which opens its window.
+  'Promotions.ready.title':
+    'Promotion: $t({{unit._}}.name, { "defaultValue": "{{unit._}}", "ns": "unit" })',
   'Promotions.ready.body':
     'Our $t({{unit._}}.name, { "defaultValue": "{{unit._}}", "ns": "unit" }) has earned a promotion. Choose it with the Promote order.',
 });

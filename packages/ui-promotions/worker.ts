@@ -34,18 +34,20 @@ const linksIn = (game: Game) => {
   ];
 };
 
-// The turn each player was last told a unit of theirs has a promotion to choose: once a turn is enough, however many.
-const told = new WeakMap<object, number>();
+// The units each player has been told have a promotion to choose, and the turn they were: once a turn for each unit,
+//  however many levels it reaches in it.
+const told = new WeakMap<object, { turn: number; units: Set<string> }>();
 
 // Promotions' worker part, in a game that has the add-on:
 //  - a unit's experience (`experience`, base-unit-experience's) is its own player's: no one else is sent it;
 //  - each promotion has a page in the Civilopedia, saying what it does, as does experience, under the Promote order,
 //    and the Veteran it takes the place of;
-//  - a player is told, once a turn, when a unit of theirs reaches a level it can choose a promotion for;
+//  - a player is told when a unit of theirs reaches a level it can choose a promotion for, once a turn for each unit,
+//    and opening the notice opens that unit's Promote window (its `order`);
 //  - a unit's promotions, Veteran among them, are seen by everyone who sees the unit (only in a game with the add-on:
 //    without it, no one else is sent a unit's Veteran, as before), and sent again as one is taken where it stands.
 contribute('@civ-clone/ui-promotions', {
-  ownerOnly: { Unit: ['experience', 'promotable'] },
+  ownerOnly: { Unit: ['experience', 'nextLevelExperience', 'promotable'] },
   foreign: {
     Unit: {
       improvements: (improvement) => improvement instanceof Promotion,
@@ -85,15 +87,24 @@ contribute('@civ-clone/ui-promotions', {
           return null;
         }
 
-        const turn = ctx.turn.value();
+        const turn = ctx.turn.value(),
+          last = told.get(ctx),
+          units = last?.turn === turn ? last.units : new Set<string>();
 
-        if (told.get(ctx) === turn) {
+        if (units.has(unit.id())) {
           return null;
         }
 
-        told.set(ctx, turn);
+        units.add(unit.id());
+        told.set(ctx, { turn, units });
 
-        return new Notification('Promotions.ready', { unit }, true);
+        // Opened, it makes the unit active and gives it the Promote order, with its window (a renderer from before
+        //  notices gave orders shows the notice's words alone).
+        return new Notification(
+          'Promotions.ready',
+          { unit, order: 'PromoteUnit' },
+          true
+        );
       },
     ],
   ],

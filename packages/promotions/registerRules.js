@@ -2,11 +2,13 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.register = void 0;
 const allowed_1 = require("./allowed");
+const available_1 = require("./available");
 const defaultGame_1 = require("@civ-clone/core-game/defaultGame");
 const effects_1 = require("./effects");
 const additionalData_1 = require("@civ-clone/base-unit-experience/additionalData");
 const experience_1 = require("./experience");
 const grants_1 = require("./grants");
+const nextLevel_1 = require("./nextLevel");
 const promotable_1 = require("./promotable");
 const Promotions_1 = require("./Promotions");
 const ready_1 = require("./ready");
@@ -24,10 +26,10 @@ const values_1 = require("./values");
 const register = (game) => {
     game.availableUnitImprovements.register(...Promotions_1.promotions);
     (0, experienceRules_1.registerExperience)(game, { prefix: 'promotions' });
-    game.rules.register(...(0, experience_1.experienceNumberRules)(), ...(0, effects_1.effectRules)(game), ...(0, allowed_1.allowedRules)(game), ...(0, grants_1.grantRules)(game), ...(0, values_1.valueRules)(game), ...(0, ready_1.readyRules)(game), ...(0, taken_1.takenRules)(game));
-    // A unit's experience, and whether it has a promotion to choose, for its own player (`ui-promotions` keeps them from
-    //  anyone else).
-    game.additionalData.register(...(0, additionalData_1.experienceAdditionalData)(game), ...(0, promotable_1.promotableAdditionalData)(game));
+    game.rules.register(...(0, experience_1.experienceNumberRules)(), ...(0, effects_1.effectRules)(game), ...(0, allowed_1.allowedRules)(game), ...(0, grants_1.grantRules)(game), ...(0, values_1.valueRules)(game), ...(0, ready_1.readyRules)(game), ...(0, taken_1.takenRules)(game), ...(0, available_1.availableRules)(game));
+    // A unit's experience, what its next level not yet reached needs, and whether it has a promotion to choose, for its
+    //  own player (`ui-promotions` keeps them from anyone else).
+    game.additionalData.register(...(0, additionalData_1.experienceAdditionalData)(game), ...(0, nextLevel_1.nextLevelAdditionalData)(game), ...(0, promotable_1.promotableAdditionalData)(game));
     (0, promote_1.registerPromote)(game, { prefix: 'promotions' });
     // The computer players' choosing. They order a damaged unit to heal themselves, where they rest it (simple-ai-client's
     //  `retreatToHeal`, from civ-clone/simple-ai-client#117), so base-strategy-promotion's approximation of that (`HealUnits`) isn't wanted: it would only hold
