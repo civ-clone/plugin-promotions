@@ -11,33 +11,58 @@ i18next.addResources('en', 'unit', {
   'Action.PromoteUnit.label': 'Promote',
 });
 
-const names: { [promotion: string]: [string, string] } = {
-  CombatIPromotion: ['Combat I', '+10% strength'],
-  CombatIIPromotion: ['Combat II', '+10% more strength'],
-  CombatIIIPromotion: ['Combat III', '+10% more strength'],
+// Each promotion's name, the letters its icon falls back to in art without it, and what it does in a line, the numbers
+//  filled in from the add-on's own (`effectValues`).
+const names: { [promotion: string]: [string, string, string] } = {
+  CombatIPromotion: ['Combat I', 'C1', '+{{percent}}% strength'],
+  CombatIIPromotion: ['Combat II', 'C2', '+{{percent}}% more strength'],
+  CombatIIIPromotion: ['Combat III', 'C3', '+{{percent}}% more strength'],
   RoughGroundIPromotion: [
     'Rough ground I',
-    '+20% defence on hills, mountains, forest, jungle and swamp',
+    'R1',
+    '+{{percent}}% defense on hills, mountains, forest, jungle and swamp',
   ],
-  RoughGroundIIPromotion: ['Rough ground II', '+20% more defence there'],
+  RoughGroundIIPromotion: [
+    'Rough ground II',
+    'R2',
+    '+{{percent}}% more defense there',
+  ],
   OpenGroundIPromotion: [
     'Open ground I',
-    '+20% attack onto grassland, plains, desert and tundra',
+    'O1',
+    '+{{percent}}% attack onto grassland, plains, desert and tundra',
   ],
-  OpenGroundIIPromotion: ['Open ground II', '+20% more attack there'],
-  GarrisonIPromotion: ['Garrison I', '+20% defence in a city'],
-  GarrisonIIPromotion: ['Garrison II', '+20% more defence in a city'],
-  CityAssaultIPromotion: ['City assault I', '+20% attack against a city'],
+  OpenGroundIIPromotion: [
+    'Open ground II',
+    'O2',
+    '+{{percent}}% more attack there',
+  ],
+  GarrisonIPromotion: ['Garrison I', 'G1', '+{{percent}}% defense in a city'],
+  GarrisonIIPromotion: [
+    'Garrison II',
+    'G2',
+    '+{{percent}}% more defense in a city',
+  ],
+  CityAssaultIPromotion: [
+    'City assault I',
+    'A1',
+    '+{{percent}}% attack against a city',
+  ],
   CityAssaultIIPromotion: [
     'City assault II',
-    '+20% more attack against a city',
+    'A2',
+    '+{{percent}}% more attack against a city',
   ],
-  PikeLinePromotion: ['Pike line', '+50% defence against mounted units'],
-  MobilityPromotion: ['Mobility', '+1 move'],
-  SentryPromotion: ['Sentry', 'Sees a tile further'],
-  BroadsidePromotion: ['Broadside', '+20% attack against ships'],
-  AcePromotion: ['Ace', '+20% attack against aircraft'],
-  MedicPromotion: ['Medic', 'Units on its tile heal faster'],
+  PikeLinePromotion: [
+    'Pike line',
+    'PL',
+    '+{{percent}}% defense against mounted units',
+  ],
+  MobilityPromotion: ['Mobility', 'Mo', '+{{count}} move'],
+  SentryPromotion: ['Sentry', 'Se', 'Sees {{count}} tile further'],
+  BroadsidePromotion: ['Broadside', 'Br', '+{{percent}}% attack against ships'],
+  AcePromotion: ['Ace', 'Ac', '+{{percent}}% attack against aircraft'],
+  MedicPromotion: ['Medic', 'Me', 'Units on its tile heal faster'],
 };
 
 i18next.addResources('en', 'default', {
@@ -45,27 +70,28 @@ i18next.addResources('en', 'default', {
   'Promotions.choose': 'Take {{promotion}}',
   'Promotions.experience': 'Experience',
   'Promotions.experienceOf': '{{xp}} / {{next}}',
+  // Mobility's and Sentry's lines, said with their counts.
+  'Promotions.effect.MobilityPromotion_other': '+{{count}} moves',
+  'Promotions.effect.SentryPromotion_other': 'Sees {{count}} tiles further',
   'Promotions.promotions': 'Promotions',
   ...Object.fromEntries(
-    Object.entries(names).flatMap(([promotion, [name, effect]]) => [
+    Object.entries(names).flatMap(([promotion, [name, initial, effect]]) => [
       [`Civilopedia.name.${promotion}`, name],
+      [`Promotions.initial.${promotion}`, initial],
       [`Promotions.effect.${promotion}`, effect],
     ])
   ),
   // What the web-renderer has no words for of the add-on's promotions, on their own pages: a strength against a class of
-  //  unit, and sight.
+  //  unit, and a flat yield (Sentry's sight).
+  // Their classes are said as the add-on's `versus`, which the renderer has no clause for, so only here.
   'Civilopedia.effect.promotion.promotion_strength_mounted_base':
     '+{{percent}}% {{yield}} against mounted units',
   'Civilopedia.effect.promotion.promotion_strength_ship_base':
     '+{{percent}}% {{yield}} against ships',
   'Civilopedia.effect.promotion.promotion_strength_aircraft_base':
     '+{{percent}}% {{yield}} against aircraft',
-  'Civilopedia.effect.promotion.unit_visibility_one':
-    'Sees {{count}} tile further',
-  'Civilopedia.effect.promotion.unit_visibility_other':
-    'Sees {{count}} tiles further',
-  // Said in the wording above, so not again as the renderer's own clause.
-  'Civilopedia.effect.clause.against_promotion_strength': '',
+  'Civilopedia.effect.promotion.promotion_yield_flat': '+{{count}} {{yield}}',
+  'Civilopedia.class.Visibility': 'Sight',
   'Civilopedia.section.promotion': 'Promotions',
   'Civilopedia.kind.promotion': 'Promotion',
   'Civilopedia.name.PromoteUnit': 'Experience',

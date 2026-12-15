@@ -1,6 +1,9 @@
 "use strict";
 // The add-on's numbers. Each effect's share is of the unit type's base attack or defence, so effects add up the same
 //  whatever order they run in.
+//
+// ui-promotions' page reads them too (its `values.ts`), so this module imports nothing: anything it did would go into the
+//  page's bundle.
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.BARBARIAN_EXPERIENCE_CAP = exports.MEDIC_STEPS = exports.SENTRY_SIGHT = exports.MOBILITY_MOVES = exports.ACE_SHARE = exports.BROADSIDE_SHARE = exports.PIKE_LINE_SHARE = exports.CITY_ASSAULT_SHARE = exports.GARRISON_SHARE = exports.TERRAIN_SHARE = exports.COMBAT_SHARE = void 0;
 /** Combat I, II and III: each +10% attack and defence. */

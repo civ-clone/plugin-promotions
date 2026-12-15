@@ -342,6 +342,56 @@ describe('Promotions with Civilization’s units', (): void => {
     })
   );
 
+  it('says a unit is promotable only while it’s owed a level and something is on offer for it', async (): Promise<void> => {
+    const { game, unit, dependencies } = await setUp(),
+      warrior = unit(Warrior),
+      settlers = unit(Settlers),
+      promotableOf = (of: Unit): unknown =>
+        game.additionalData
+          .getByType(of.constructor as typeof Unit)
+          .find((data) => data.key() === 'promotable')
+          ?.data(of),
+      promotable = (): unknown => promotableOf(warrior);
+
+    // Nothing for a unit that can't gain experience, as `experience` sends.
+    expect(promotableOf(settlers)).to.null;
+
+    expect(promotable()).to.false;
+
+    gainExperience(warrior, 2, 'event', dependencies);
+
+    expect(promotable()).to.true;
+
+    new PromoteUnit(
+      warrior.tile(),
+      warrior.tile(),
+      warrior,
+      game.rules
+    ).perform(offeredPromotions(warrior, game)[0].name);
+
+    expect(promotable()).to.false;
+
+    // Far more levels than a Warrior has promotions to take: once it has taken them all, it's still owed levels, with
+    //  nothing on offer.
+    gainExperience(warrior, 1000, 'event', dependencies);
+
+    for (
+      let offered = offeredPromotions(warrior, game);
+      offered.length > 0;
+      offered = offeredPromotions(warrior, game)
+    ) {
+      new PromoteUnit(
+        warrior.tile(),
+        warrior.tile(),
+        warrior,
+        game.rules
+      ).perform(offered[0].name);
+    }
+
+    expect(levelsOwed(warrior, dependencies)).to.above(0);
+    expect(promotable()).to.false;
+  });
+
   it('registers each promotion for saves to name, with a name no other class has', async (): Promise<void> => {
     const { game } = await setUp();
 

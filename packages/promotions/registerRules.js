@@ -7,6 +7,7 @@ const effects_1 = require("./effects");
 const additionalData_1 = require("@civ-clone/base-unit-experience/additionalData");
 const experience_1 = require("./experience");
 const grants_1 = require("./grants");
+const promotable_1 = require("./promotable");
 const Promotions_1 = require("./Promotions");
 const ready_1 = require("./ready");
 const experienceRules_1 = require("@civ-clone/base-unit-experience/experienceRules");
@@ -23,8 +24,9 @@ const register = (game) => {
     game.availableUnitImprovements.register(...Promotions_1.promotions);
     (0, experienceRules_1.registerExperience)(game, { prefix: 'promotions' });
     game.rules.register(...(0, experience_1.experienceNumberRules)(), ...(0, effects_1.effectRules)(game), ...(0, allowed_1.allowedRules)(game), ...(0, grants_1.grantRules)(game), ...(0, values_1.valueRules)(game), ...(0, ready_1.readyRules)(game));
-    // A unit's experience, for its own player (`ui-promotions` keeps it from anyone else).
-    game.additionalData.register(...(0, additionalData_1.experienceAdditionalData)(game));
+    // A unit's experience, and whether it has a promotion to choose, for its own player (`ui-promotions` keeps them from
+    //  anyone else).
+    game.additionalData.register(...(0, additionalData_1.experienceAdditionalData)(game), ...(0, promotable_1.promotableAdditionalData)(game));
     (0, promote_1.registerPromote)(game, { prefix: 'promotions' });
     // The computer players' choosing. They order a damaged unit to heal themselves, where they rest it (simple-ai-client's
     //  `retreatToHeal`, from civ-clone/simple-ai-client#117), so base-strategy-promotion's approximation of that (`HealUnits`) isn't wanted: it would only hold

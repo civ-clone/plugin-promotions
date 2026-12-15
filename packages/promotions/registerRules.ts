@@ -5,6 +5,7 @@ import { effectRules } from './effects';
 import { experienceAdditionalData } from '@civ-clone/base-unit-experience/additionalData';
 import { experienceNumberRules } from './experience';
 import { grantRules } from './grants';
+import { promotableAdditionalData } from './promotable';
 import { promotions } from './Promotions';
 import { readyRules } from './ready';
 import { registerExperience } from '@civ-clone/base-unit-experience/experienceRules';
@@ -32,8 +33,12 @@ export const register = (game: Game): void => {
     ...readyRules(game)
   );
 
-  // A unit's experience, for its own player (`ui-promotions` keeps it from anyone else).
-  game.additionalData.register(...experienceAdditionalData(game));
+  // A unit's experience, and whether it has a promotion to choose, for its own player (`ui-promotions` keeps them from
+  //  anyone else).
+  game.additionalData.register(
+    ...experienceAdditionalData(game),
+    ...promotableAdditionalData(game)
+  );
 
   registerPromote(game, { prefix: 'promotions' });
   // The computer players' choosing. They order a damaged unit to heal themselves, where they rest it (simple-ai-client's

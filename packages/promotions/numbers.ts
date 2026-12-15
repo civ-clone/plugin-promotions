@@ -1,5 +1,8 @@
 // The add-on's numbers. Each effect's share is of the unit type's base attack or defence, so effects add up the same
 //  whatever order they run in.
+//
+// ui-promotions' page reads them too (its `values.ts`), so this module imports nothing: anything it did would go into the
+//  page's bundle.
 
 /** Combat I, II and III: each +10% attack and defence. */
 export const COMBAT_SHARE = 0.1;

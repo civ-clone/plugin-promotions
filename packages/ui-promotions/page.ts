@@ -25,6 +25,7 @@ import { promotionsOf } from '@civ-clone/ui-client/lib/promotions';
 import { t } from 'i18next';
 import { unitActionKeys } from '@civ-clone/ui-client/lib/unitActionKeys';
 import { unitDetailRows } from '@civ-clone/ui-client/lib/unitDetailRows';
+import { effectValues } from './values';
 import { unitMarks } from '@civ-clone/ui-client/lib/unitMarks';
 
 /** A unit's experience, as base-unit-experience sends it to the unit's own player, and to no one else. */
@@ -76,7 +77,11 @@ export const promotePrompt = ({
     value: promotion,
     label: promotionName(promotion),
     sprite: () => (icons[promotion] === undefined ? null : drawIcon(promotion)),
-    meta: t(`Promotions.effect.${promotion}`, { defaultValue: '' }) || null,
+    meta:
+      t(`Promotions.effect.${promotion}`, {
+        defaultValue: '',
+        ...effectValues[promotion],
+      }) || null,
     primary: t('Promotions.choose', { promotion: promotionName(promotion) }),
   }));
 
@@ -156,6 +161,10 @@ export default (scope: GameScope): void => {
         .map((promotion) => ({
           sprite: spriteOf(promotion)!,
           label: promotionName(promotion),
+          // In art without the icons, rather than the name's first letter, which Combat and City assault share.
+          initial: t(`Promotions.initial.${promotion}`, {
+            defaultValue: promotionName(promotion).slice(0, 2),
+          }),
         }));
 
       return shown.length === 0
@@ -164,12 +173,12 @@ export default (scope: GameScope): void => {
     },
   });
 
+  // Only while there's something on offer for a level owed (`promotable`, the add-on's): a unit owed a level with
+  //  nothing left it can take isn't marked.
   scope.register(unitMarks, 'promotions-ready', {
     order: 10,
-    reads: ['experience'],
+    reads: ['promotable'],
     mark: (unit) =>
-      (experienceOf(unit)?.owed ?? 0) > 0
-        ? { text: '⌃', draw: drawMapChevron }
-        : null,
+      unit.promotable === true ? { text: '⌃', draw: drawMapChevron } : null,
   });
 };

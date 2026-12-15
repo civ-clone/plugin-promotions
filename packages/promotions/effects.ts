@@ -31,16 +31,14 @@ import {
 } from './Promotions';
 import { AIRCRAFT, MOUNTED, SHIP } from './classes';
 import {
+  promotionFlatYield,
   promotionHeal,
   promotionMoves,
   promotionStrength,
   promotionYield,
 } from '@civ-clone/core-unit-promotion/effects';
 import { Attack, Defence, Visibility } from '@civ-clone/core-unit/Yields';
-import Criterion from '@civ-clone/core-rule/Criterion';
-import Description from '@civ-clone/core-rule/Description';
 import Desert from '@civ-clone/base-terrain-desert/Desert';
-import Effect from '@civ-clone/core-rule/Effect';
 import Forest from '@civ-clone/base-terrain-forest/Forest';
 import Game from '@civ-clone/core-game/Game';
 import Grassland from '@civ-clone/base-terrain-grassland/Grassland';
@@ -57,7 +55,6 @@ import Tundra from '@civ-clone/base-terrain-tundra/Tundra';
 import Unit from '@civ-clone/core-unit/Unit';
 import { Yield as UnitYield } from '@civ-clone/core-unit/Rules/Yield';
 import YieldValue from '@civ-clone/core-yield/Yield';
-import { hasPromotion } from '@civ-clone/core-unit-promotion/promotions';
 import { promotionClassOf } from '@civ-clone/core-unit-promotion/allowed';
 
 /** Rough ground: where Rough ground's defence applies. */
@@ -87,39 +84,6 @@ const isOn = (tile: { terrain(): Terrain }, terrains: (typeof Terrain)[]) =>
   terrains.some(
     (TerrainType: typeof Terrain): boolean =>
       tile.terrain() instanceof TerrainType
-  );
-
-/**
- * A unit `Yield` rule: a unit with `Promotion` sees `sight` tiles further. Described as `{ type: 'unit_visibility',
- *  subject: Promotion, value: sight }`.
- */
-export const promotionSight = (
-  {
-    id,
-    Promotion: PromotionType,
-    sight,
-  }: { id: string; Promotion: typeof Promotion; sight: number },
-  game: Pick<Game, 'unitImprovements'>
-): UnitYield =>
-  new UnitYield(
-    id,
-    new Criterion(
-      (unit: Unit, unitYield: YieldValue): boolean =>
-        unitYield instanceof Visibility
-    ),
-    new Criterion((unit: Unit): boolean =>
-      hasPromotion(unit, PromotionType, {
-        unitImprovementRegistry: game.unitImprovements,
-      })
-    ),
-    new Effect((unit: Unit, unitYield: YieldValue): void =>
-      unitYield.add(sight, PromotionType.name)
-    ),
-    new Description({
-      type: 'unit_visibility',
-      subject: PromotionType,
-      value: sight,
-    })
   );
 
 /**
@@ -225,7 +189,8 @@ export const effectRules = (game: EffectGame): Rule[] => {
         share: PIKE_LINE_SHARE,
         side: 'defence',
         when: (unit: Unit, other: Unit): boolean => classOf(other) === MOUNTED,
-        describe: { against: MOUNTED },
+        // `versus`, not the renderer's `against`: the add-on's own wording says it (`ui-promotions`).
+        describe: { versus: MOUNTED },
       },
       dependencies
     ),
@@ -237,9 +202,14 @@ export const effectRules = (game: EffectGame): Rule[] => {
       },
       dependencies
     ),
-    promotionSight(
-      { id: id('sentry'), Promotion: SentryPromotion, sight: SENTRY_SIGHT },
-      game
+    promotionFlatYield(
+      {
+        id: id('sentry'),
+        Promotion: SentryPromotion,
+        value: SENTRY_SIGHT,
+        Yield: Visibility,
+      },
+      dependencies
     ),
     promotionStrength(
       {
@@ -248,7 +218,7 @@ export const effectRules = (game: EffectGame): Rule[] => {
         share: BROADSIDE_SHARE,
         side: 'attack',
         when: (unit: Unit, other: Unit): boolean => classOf(other) === SHIP,
-        describe: { against: SHIP },
+        describe: { versus: SHIP },
       },
       dependencies
     ),
@@ -259,7 +229,7 @@ export const effectRules = (game: EffectGame): Rule[] => {
         share: ACE_SHARE,
         side: 'attack',
         when: (unit: Unit, other: Unit): boolean => classOf(other) === AIRCRAFT,
-        describe: { against: AIRCRAFT },
+        describe: { versus: AIRCRAFT },
       },
       dependencies
     ),
