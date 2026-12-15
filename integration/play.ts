@@ -2,6 +2,7 @@
 //  the page drives them. Each scenario is a process of its own, as each game is a worker: plugins can't be unloaded.
 //
 //   plain <file>         the add-on installed and not ticked: play, save
+//   bare <file>          the same game in a worker that doesn't have the add-on at all: play, save
 //   ticked <file>        ticked: play, save
 //   load <file>          load <file>, play on, report
 //   load-missing <file>  load <file> in a worker that doesn't have the add-on
@@ -19,6 +20,7 @@ import { defaultGame } from '@civ-clone/core-game/defaultGame';
 import { instance as engine } from '@civ-clone/core-engine/Engine';
 import pluginSets from 'web-renderer/src/js/pluginSets';
 import { pluginsFrom } from '@civ-clone/ui-worker-client/Plugins';
+import { isBarbarian } from '@civ-clone/base-civilization-barbarian/isBarbarian';
 import { typeNameOf } from '@civ-clone/core-data-object/DataObject';
 
 const [scenario, file] = process.argv.slice(2) as [string, string],
@@ -183,21 +185,30 @@ const stopAt = (turn: number, done: () => void): void => {
   });
 };
 
-// The add-on's helpers, once it's in the game: importing the packages any sooner would be harmless (they register
-//  nothing on import), but the add-on's own modules register it.
-const helpers = async () => {
-  const experience = await import('@civ-clone/base-unit-experience/experience'),
-    promotions = await import('@civ-clone/core-unit-promotion/promotions'),
-    { promotions: addOnPromotions } = await import(
-      '@civ-clone/promotions/Promotions'
-    ),
-    { MedicPromotion } = await import('@civ-clone/promotions/Promotions'),
-    { promotionRequirements } = await import(
-      '@civ-clone/core-unit-promotion/allowed'
-    ),
-    { default: Veteran } = await import(
-      '@civ-clone/base-unit-improvement-veteran/UnitImprovements/Veteran'
-    ),
+// The modules the add-on's helpers read: none of them registers anything on import, but they're imported only in a
+//  worker that has the add-on.
+const modules = async () => ({
+  experience: await import('@civ-clone/base-unit-experience/experience'),
+  promotions: await import('@civ-clone/core-unit-promotion/promotions'),
+  addOn: await import('@civ-clone/promotions/Promotions'),
+  allowed: await import('@civ-clone/core-unit-promotion/allowed'),
+  veteran: await import(
+    '@civ-clone/base-unit-improvement-veteran/UnitImprovements/Veteran'
+  ),
+});
+
+// The add-on's helpers, once it's in the game: what they read of `defaultGame` (its experience extension) is read only
+//  then.
+const helpersFrom = ({
+  experience,
+  promotions,
+  addOn,
+  allowed,
+  veteran,
+}: Awaited<ReturnType<typeof modules>>) => {
+  const { promotions: addOnPromotions, MedicPromotion } = addOn,
+    { promotionRequirements } = allowed,
+    { default: Veteran } = veteran,
     deps = experience.experienceDependencies(defaultGame as never),
     promotionDeps = {
       ruleRegistry: defaultGame.rules,
@@ -224,13 +235,40 @@ const helpers = async () => {
   };
 };
 
+// Every live unit as any game keeps it, read without the add-on's helpers, for a digest that compares a game with the
+//  add-on installed and unticked against the same game without it: its type, where it is, its damage and its unit
+//  improvements (Veteran, Fortified), and each player's cities.
+const plainRows = (): unknown[] => [
+  live()
+    .map((unit: any) => [
+      unit.id(),
+      typeNameOf(unit.constructor),
+      unit.tile().x(),
+      unit.tile().y(),
+      unit.damage(),
+      defaultGame.unitImprovements
+        .getByUnit(unit)
+        .map((improvement: any) => typeNameOf(improvement.constructor))
+        .sort(),
+    ])
+    .sort((a: any, b: any) => String(a[0]).localeCompare(String(b[0]))),
+  defaultGame.players
+    .entries()
+    .map((player: any) => [
+      String(player.id()),
+      defaultGame.cities
+        .getByPlayer(player)
+        .map((city: any) => [city.id(), city.tile().x(), city.tile().y()]),
+    ]),
+];
+
 // Every live unit's promotions and experience, for a digest: what a save keeps of them.
 const rowsWith = ({
   experience,
   promotions,
   deps,
   promotionDeps,
-}: Awaited<ReturnType<typeof helpers>>): unknown[] =>
+}: ReturnType<typeof helpersFrom>): unknown[] =>
   live()
     .map((unit: any) => [
       unit.id(),
@@ -249,7 +287,7 @@ const rowsWith = ({
 
 // Watches what the add-on does, once it is in the game.
 const watch = async (): Promise<void> => {
-  const h = await helpers(),
+  const h = helpersFrom(await modules()),
     { experience, promotions, deps, promotionDeps, chosen, Veteran } = h,
     { default: TurnStart } = await import(
       '@civ-clone/core-player/Rules/TurnStart'
@@ -383,12 +421,14 @@ const watch = async (): Promise<void> => {
     )
   );
 
-  // The Heal orders the computer players give.
-  const perform = HealUnit.prototype.perform;
+  // The Heal orders the computer players give, and the units they give them to.
+  const healOrdered = new Set<any>(),
+    perform = HealUnit.prototype.perform;
 
   HealUnit.prototype.perform = function (this: any, ...args: any[]) {
     if (!forcedUnits.has(this.unit())) {
       ticked.healOrders++;
+      healOrdered.add(this.unit());
     }
 
     return perform.apply(this, args as never);
@@ -429,9 +469,91 @@ const watch = async (): Promise<void> => {
 
   let medicPair: [any, any] | null = null;
 
+  // Units of the computer player's own (made here, but theirs to play): one owed a level, which it's to choose a
+  //  promotion for, and, where units have hit points, one damaged in its city, which it's to order to heal.
+  let pupil: any = null,
+    patient: any = null;
+
   let pair: [any, any] | null = null,
     pairFrom = 0,
     pairPlayer: any = null;
+
+  // A battle the harness makes, as a short game may see none: Armor from the city against a rival's Warrior beside it,
+  //  through the game's own Attack, the barbarians (always at war) tried first. Another Armor attacks while the
+  //  Warrior stands, up to five, as battles can be lost against the odds.
+  const battle = (city: any, player: any): object | string => {
+    const target = city
+        .tile()
+        .getAdjacent()
+        .find(
+          (tile: any) =>
+            tile.isLand() &&
+            defaultGame.cities.getByTile(tile) === null &&
+            defaultGame.units.getByTile(tile).length === 0
+        ),
+      rivals = defaultGame.players
+        .entries()
+        .filter((other: any) => other !== player)
+        .sort(
+          (a: any, b: any) => Number(isBarbarian(b)) - Number(isBarbarian(a))
+        );
+
+    if (target === undefined) {
+      return 'no tile';
+    }
+
+    const attackOn = (unit: any): any =>
+      unit
+        .actions(target)
+        .find((action: any) => typeNameOf(action.sourceClass()) === 'Attack');
+
+    for (const rival of rivals) {
+      const defender = new (typeNamed('Warrior'))(
+          null,
+          rival,
+          target,
+          defaultGame.rules
+        ),
+        attackers: any[] = [];
+
+      defaultGame.units.register(defender);
+
+      while (
+        !defender.destroyed() &&
+        attackers.length < 5 &&
+        (attackers.length === 0 || attackers.at(-1).destroyed())
+      ) {
+        const attacker = make('Armor', city, player),
+          attack = attackOn(attacker);
+
+        attackers.push(attacker);
+
+        if (attack === undefined) {
+          break;
+        }
+
+        attack.perform();
+      }
+
+      const winner = attackers.find((attacker) => !attacker.destroyed());
+
+      if (defender.destroyed() && winner !== undefined) {
+        return {
+          rival: isBarbarian(rival) ? 'barbarian' : 'player',
+          xp: experience.experienceOf(winner, deps),
+          attackers: attackers.length,
+        };
+      }
+
+      // Not offered against this rival (at peace): the Warrior and the Armor are taken away as if they had never
+      //  been, and the next rival tried.
+      [defender, ...attackers]
+        .filter((unit) => !unit.destroyed())
+        .forEach((unit) => defaultGame.units.unregister(unit));
+    }
+
+    return 'no rival to attack';
+  };
 
   // The rare paths a short game may not reach, forced once, as the first player with a city starts `FORCE_TURN`:
   //  after the game's own turn-start rules (healing, the Heal order's wake), so what they did is what's read.
@@ -507,6 +629,49 @@ const watch = async (): Promise<void> => {
       promotionsKept: JSON.stringify(chosen(chooser)) === JSON.stringify(kept),
     };
 
+    // A Barracks grant, as the set makes it: the city builds Barracks (unless it has them), then a Warrior, whose
+    //  Veteran the add-on turns into experience to its first level.
+    const cityBuild = defaultGame.cityBuilds.getByCity(city),
+      buildNow = (name: string): any => {
+        cityBuild.build(typeNamed(name) as never);
+        cityBuild
+          .progress()
+          .add(cityBuild.cost().value(), 'promotions-integration');
+
+        return cityBuild.check();
+      };
+
+    try {
+      if (
+        !defaultGame.cityImprovements
+          .getByCity(city)
+          .some(
+            (improvement: any) =>
+              typeNameOf(improvement.constructor) === 'Barracks'
+          )
+      ) {
+        buildNow('Barracks');
+      }
+
+      const fromBuilding = ticked.xpByCause.building ?? 0,
+        recruit = buildNow('Warrior');
+
+      forcedUnits.add(recruit);
+      forged.barracks = {
+        xp: experience.experienceOf(recruit, deps),
+        level: experience.levelOf(recruit, deps),
+        veteran: promotions.hasPromotion(recruit, Veteran, promotionDeps),
+        fromBuilding: (ticked.xpByCause.building ?? 0) - fromBuilding,
+      };
+    } catch (error) {
+      forged.barracks = (error as Error).message;
+    }
+
+    // A unit owed a level, left to its player: the computer player chooses its promotion.
+    pupil = make('Musketman', city, player);
+    forcedUnits.delete(pupil);
+    experience.gainExperience(pupil, 2, 'event', deps);
+
     // A unit with a promotion, old enough for Leonardo's Workshop to upgrade once the advances below are known.
     const old = make('Warrior', city, player);
 
@@ -526,8 +691,7 @@ const watch = async (): Promise<void> => {
     const Wonder = typeNamed('LeonardosWorkshop');
 
     if (Wonder !== undefined) {
-      const research = defaultGame.playerResearch.getByPlayer(player),
-        cityBuild = defaultGame.cityBuilds.getByCity(city);
+      const research = defaultGame.playerResearch.getByPlayer(player);
 
       defaultGame.advances
         .entries()
@@ -605,6 +769,12 @@ const watch = async (): Promise<void> => {
         medicPair = [healed, unhealed];
         ticked.medic.push([healed.damage(), unhealed.damage()]);
       }
+
+      // A damaged unit of the computer player's own in its city: it rests there to heal, and is ordered to.
+      patient = make('Musketman', city, player);
+      forcedUnits.delete(patient);
+      patient.setDamage(maximum - Math.ceil(maximum / 3));
+
       pairFrom = turns;
       pairPlayer = player;
       ticked.heal.push([
@@ -614,6 +784,8 @@ const watch = async (): Promise<void> => {
         false,
       ]);
     }
+
+    forged.battle = battle(city, player);
   };
 
   defaultGame.rules.register(
@@ -639,6 +811,24 @@ const watch = async (): Promise<void> => {
             promotions: chosen(leonardo.unit),
             turns: turns - leonardo.from,
           };
+        }
+
+        const forcedNow = ticked.forced as any;
+
+        if (
+          pupil !== null &&
+          forcedNow.pupilChose === undefined &&
+          chosen(pupil).length > 0
+        ) {
+          forcedNow.pupilChose = chosen(pupil);
+        }
+
+        if (
+          patient !== null &&
+          forcedNow.patientHealing === undefined &&
+          healOrdered.has(patient)
+        ) {
+          forcedNow.patientHealing = true;
         }
 
         if (
@@ -701,17 +891,18 @@ const withoutPromotions = {
   addOns: pluginSets.addOns.filter(({ id }) => id !== 'promotions'),
 };
 
+// The scenarios whose worker doesn't have the add-on at all.
+const without = scenario === 'load-missing' || scenario === 'bare';
+
 new Game(
   transport,
-  pluginsFrom(
-    (scenario === 'load-missing' ? withoutPromotions : pluginSets) as never
-  )
+  pluginsFrom((without ? withoutPromotions : pluginSets) as never)
 );
 
 (async (): Promise<void> => {
   receivers.get('setOption')!({ name: 'automateLocalPlayer', value: true });
 
-  if (scenario === 'plain' || scenario === 'ticked') {
+  if (scenario === 'plain' || scenario === 'ticked' || scenario === 'bare') {
     const offered = await ask('pluginSets', []);
 
     await ask('choosePluginSet', {
@@ -740,7 +931,7 @@ new Game(
     );
 
     // Everything the report needs is read here, in the `turn:start` the game stops on.
-    const h = scenario === 'ticked' ? await helpers() : null;
+    const h = scenario === 'ticked' ? helpersFrom(await modules()) : null;
 
     stopAt(TURNS, (): void => {
       const written = saved();
@@ -752,7 +943,12 @@ new Game(
       report({
         seed: SEED,
         offered: (offered.addOns ?? []).map(({ id }: { id: string }) => id),
+        // The sets the worker offers it for, and those civ.one's plugin list names it for.
         offeredFor:
+          (offered.addOns ?? []).find(
+            ({ id }: { id: string }) => id === 'promotions'
+          )?.sets ?? [],
+        listedFor:
           pluginSets.addOns.find(({ id }) => id === 'promotions')?.sets ?? [],
         set: SET,
         turns,
@@ -769,6 +965,7 @@ new Game(
         ticked: scenario === 'ticked' ? ticked : null,
         unticked: scenario === 'plain' ? unticked : null,
         digest: units === null ? null : digestOf(units),
+        plainDigest: digestOf(plainRows()),
         rows: process.env.PROMOTIONS_ROWS ? units : undefined,
         unitCount: units?.length ?? null,
         addOns: written.addOns ?? null,
@@ -797,11 +994,12 @@ new Game(
   // Every unit as the loaded game's first turn starts, which is where the save was made: before anything is played.
   let rowsAtLoad: unknown[] | null = null;
 
-  const h = await helpers();
+  // A worker without the add-on imports nothing of it.
+  const loaded = without ? null : await modules();
 
   everyTurn.unshift((): void => {
-    if (rowsAtLoad === null && present() > 0) {
-      rowsAtLoad = rowsWith(h);
+    if (rowsAtLoad === null && loaded !== null && present() > 0) {
+      rowsAtLoad = rowsWith(helpersFrom(loaded));
     }
   });
 

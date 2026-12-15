@@ -1,5 +1,6 @@
 import * as Units from '@civ-clone/civ1-unit/Units';
 import {
+  CityAssaultIPromotion,
   CombatIIPromotion,
   CombatIPromotion,
   GarrisonIPromotion,
@@ -25,6 +26,7 @@ import Defeated from '@civ-clone/core-unit/Rules/Defeated';
 import { Engine } from '@civ-clone/core-engine/Engine';
 import FillGenerator from '@civ-clone/simple-world-generator/tests/lib/FillGenerator';
 import { Game } from '@civ-clone/core-game';
+import Peace from '@civ-clone/base-diplomacy-declaration-peace/Peace';
 import Player from '@civ-clone/core-player/Player';
 import PromoteUnit from '@civ-clone/base-unit-action-promote/PromoteUnit';
 import Unit from '@civ-clone/core-unit/Unit';
@@ -317,6 +319,24 @@ describe('Promotions with Civilization’s units', (): void => {
     expect(
       choosePromotion(musketman, offeredPromotions(musketman, game), deps)
     ).to.equal(GarrisonIPromotion);
+  });
+
+  it('chooses City assault beside an enemy’s city, and not beside one at peace with it', async (): Promise<void> => {
+    const { game, unit, city, deps, player, rival } = await setUp(),
+      swordman = unit(Units.Swordman);
+
+    city(3, 2, rival);
+    grantPromotion(swordman, Veteran, 'building', deps);
+
+    expect(
+      choosePromotion(swordman, offeredPromotions(swordman, game), deps)
+    ).to.equal(CityAssaultIPromotion);
+
+    game.interactions.register(new Peace(player, rival, game.rules));
+
+    expect(
+      choosePromotion(swordman, offeredPromotions(swordman, game), deps)
+    ).to.equal(CombatIPromotion);
   });
 
   it('registers each promotion for saves to name, with a name no other class has', async (): Promise<void> => {

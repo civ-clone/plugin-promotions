@@ -19,6 +19,10 @@ import {
   SentryPromotion,
 } from './Promotions';
 import { roughGround } from './effects';
+import {
+  TreatyLevel,
+  hasTreatyLevel,
+} from '@civ-clone/base-diplomacy/lib/treatyLevel';
 import City from '@civ-clone/core-city/City';
 import Criterion from '@civ-clone/core-rule/Criterion';
 import Effect from '@civ-clone/core-rule/Effect';
@@ -44,14 +48,14 @@ export const WANTED = 4,
  * - Combat, for every unit;
  * - a defender in a city: Garrison, then Pike line;
  * - a unit on rough ground: Rough ground;
- * - beside another player's city: City assault;
+ * - beside an enemy's city (a player it has no ceasefire, peace or alliance with): City assault;
  * - mounted units: Open ground, then Mobility;
  * - ships: Broadside, then Mobility;
  * - aircraft: Ace;
  * - Sentry and Medic, a little, so they're taken once what fits is.
  */
 export const valueRules = (
-  game: Pick<Game, 'cities' | 'rules'>
+  game: Pick<Game, 'cities' | 'interactions' | 'rules'>
 ): PromotionValue[] => {
   const classOf = (unit: Unit): string | null =>
       promotionClassOf(<typeof Unit>unit.constructor, {
@@ -59,14 +63,24 @@ export const valueRules = (
       }),
     inCity = (unit: Unit): boolean =>
       game.cities.getByTile(unit.tile()) !== null,
-    besideRivalCity = (unit: Unit): boolean =>
+    // Civ1's rules count any two players who have met with no peace as at war, so no treaty is enough.
+    besideEnemyCity = (unit: Unit): boolean =>
       unit
         .tile()
         .getNeighbours()
         .some((tile: Tile): boolean => {
           const city: City | null = game.cities.getByTile(tile);
 
-          return city !== null && city.player() !== unit.player();
+          return (
+            city !== null &&
+            city.player() !== unit.player() &&
+            !hasTreatyLevel(
+              { interactionRegistry: game.interactions },
+              unit.player(),
+              city.player(),
+              TreatyLevel.Ceasefire
+            )
+          );
         }),
     onRoughGround = (unit: Unit): boolean =>
       roughGround.some(
@@ -117,7 +131,7 @@ export const valueRules = (
     value(
       'city-assault',
       [CityAssaultIPromotion, CityAssaultIIPromotion],
-      besideRivalCity,
+      besideEnemyCity,
       WANTED
     ),
     value(

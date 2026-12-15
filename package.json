@@ -14,6 +14,8 @@
   "devDependencies": {
     "@civ-clone/base-civilization-barbarian": "^0.1.1",
     "@civ-clone/base-combat-rounds": "^0.1.1",
+    "@civ-clone/base-diplomacy": "^0.1.10",
+    "@civ-clone/base-diplomacy-declaration-peace": "^0.1.0",
     "@civ-clone/base-strategy-promotion": "^0.1.0",
     "@civ-clone/base-terrain-desert": "^0.1.0",
     "@civ-clone/base-terrain-forest": "^0.1.0",

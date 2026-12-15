@@ -36,7 +36,10 @@ export const register = (game: Game): void => {
   game.additionalData.register(...experienceAdditionalData(game));
 
   registerPromote(game, { prefix: 'promotions' });
-  registerPromotionStrategies(game);
+  // The computer players' choosing. They order a damaged unit to heal themselves, where they rest it (simple-ai-client's
+  //  `retreatToHeal`), so base-strategy-promotion's approximation of that (`HealUnits`) isn't wanted: it would only hold
+  //  units the computer player leaves free on purpose, a ferry or a Caravan resting in port.
+  registerPromotionStrategies(game, { heal: false });
 };
 
 // The plugin loader imports each package for this side effect.

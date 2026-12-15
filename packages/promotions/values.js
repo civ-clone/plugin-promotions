@@ -7,6 +7,7 @@ exports.valueRules = exports.COMBAT = exports.ALSO_WANTED = exports.WANTED = voi
 const classes_1 = require("./classes");
 const Promotions_1 = require("./Promotions");
 const effects_1 = require("./effects");
+const treatyLevel_1 = require("@civ-clone/base-diplomacy/lib/treatyLevel");
 const Criterion_1 = __importDefault(require("@civ-clone/core-rule/Criterion"));
 const Effect_1 = __importDefault(require("@civ-clone/core-rule/Effect"));
 const PromotionValue_1 = __importDefault(require("@civ-clone/base-strategy-promotion/Rules/PromotionValue"));
@@ -24,7 +25,7 @@ exports.COMBAT = 1;
  * - Combat, for every unit;
  * - a defender in a city: Garrison, then Pike line;
  * - a unit on rough ground: Rough ground;
- * - beside another player's city: City assault;
+ * - beside an enemy's city (a player it has no ceasefire, peace or alliance with): City assault;
  * - mounted units: Open ground, then Mobility;
  * - ships: Broadside, then Mobility;
  * - aircraft: Ace;
@@ -33,12 +34,16 @@ exports.COMBAT = 1;
 const valueRules = (game) => {
     const classOf = (unit) => (0, allowed_1.promotionClassOf)(unit.constructor, {
         ruleRegistry: game.rules,
-    }), inCity = (unit) => game.cities.getByTile(unit.tile()) !== null, besideRivalCity = (unit) => unit
+    }), inCity = (unit) => game.cities.getByTile(unit.tile()) !== null, 
+    // Civ1's rules count any two players who have met with no peace as at war, so no treaty is enough.
+    besideEnemyCity = (unit) => unit
         .tile()
         .getNeighbours()
         .some((tile) => {
         const city = game.cities.getByTile(tile);
-        return city !== null && city.player() !== unit.player();
+        return (city !== null &&
+            city.player() !== unit.player() &&
+            !(0, treatyLevel_1.hasTreatyLevel)({ interactionRegistry: game.interactions }, unit.player(), city.player(), treatyLevel_1.TreatyLevel.Ceasefire));
     }), onRoughGround = (unit) => effects_1.roughGround.some((TerrainType) => unit.tile().terrain() instanceof TerrainType), value = (name, Promotions, applies, amount) => new PromotionValue_1.default(`promotions:promotion-value/${name}`, new Criterion_1.default((unit, PromotionType) => Promotions.includes(PromotionType)), new Criterion_1.default(applies), new Effect_1.default(() => amount));
     return [
         value('combat', [Promotions_1.CombatIPromotion, Promotions_1.CombatIIPromotion, Promotions_1.CombatIIIPromotion], () => true, exports.COMBAT),
@@ -47,7 +52,7 @@ const valueRules = (game) => {
         // After Garrison and no more than Combat (§10: "Garrison, then Combat"), which comes first in the order.
         (unit) => classOf(unit) === classes_1.FOOT_DEFENDER && inCity(unit), exports.COMBAT),
         value('rough-ground', [Promotions_1.RoughGroundIPromotion, Promotions_1.RoughGroundIIPromotion], onRoughGround, exports.WANTED),
-        value('city-assault', [Promotions_1.CityAssaultIPromotion, Promotions_1.CityAssaultIIPromotion], besideRivalCity, exports.WANTED),
+        value('city-assault', [Promotions_1.CityAssaultIPromotion, Promotions_1.CityAssaultIIPromotion], besideEnemyCity, exports.WANTED),
         value('open-ground', [Promotions_1.OpenGroundIPromotion, Promotions_1.OpenGroundIIPromotion], (unit) => classOf(unit) === classes_1.MOUNTED, exports.WANTED),
         value('mobility', [Promotions_1.MobilityPromotion], (unit) => { var _a; return [classes_1.MOUNTED, classes_1.SHIP].includes((_a = classOf(unit)) !== null && _a !== void 0 ? _a : ''); }, exports.ALSO_WANTED),
         value('broadside', [Promotions_1.BroadsidePromotion], (unit) => classOf(unit) === classes_1.SHIP, exports.WANTED),
