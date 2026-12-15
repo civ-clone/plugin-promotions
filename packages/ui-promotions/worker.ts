@@ -12,10 +12,10 @@ import Veteran from '@civ-clone/base-unit-improvement-veteran/UnitImprovements/V
 import { contribute } from '@civ-clone/ui-worker-client/contributions';
 
 // What each promotion needs first (any of a group), and what it leads to: the promotions that need it.
-const needs = (Promotion: typeof Promotion): (typeof Promotion)[] =>
-    (requirements.get(Promotion)?.needs ?? []).flat(),
-  leadsTo = (Promotion: typeof Promotion): (typeof Promotion)[] =>
-    promotions.filter((Other) => needs(Other).includes(Promotion));
+const needs = (PromotionType: typeof Promotion): (typeof Promotion)[] =>
+    (requirements.get(PromotionType)?.needs ?? []).flat(),
+  leadsTo = (PromotionType: typeof Promotion): (typeof Promotion)[] =>
+    promotions.filter((Other) => needs(Other).includes(PromotionType));
 
 // The turn each player was last told a unit of theirs has a promotion to choose: once a turn is enough, however many.
 const told = new WeakMap<object, number>();

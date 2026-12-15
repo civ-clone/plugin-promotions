@@ -365,6 +365,26 @@ describe('Promotions with Civilization’s units', (): void => {
     ).perform(offeredPromotions(warrior, game)[0].name);
 
     expect(promotable()).to.false;
+
+    // Far more levels than a Warrior has promotions to take: once it has taken them all, it's still owed levels, with
+    //  nothing on offer.
+    gainExperience(warrior, 1000, 'event', dependencies);
+
+    for (
+      let offered = offeredPromotions(warrior, game);
+      offered.length > 0;
+      offered = offeredPromotions(warrior, game)
+    ) {
+      new PromoteUnit(
+        warrior.tile(),
+        warrior.tile(),
+        warrior,
+        game.rules
+      ).perform(offered[0].name);
+    }
+
+    expect(levelsOwed(warrior, dependencies)).to.above(0);
+    expect(promotable()).to.false;
   });
 
   it('registers each promotion for saves to name, with a name no other class has', async (): Promise<void> => {
