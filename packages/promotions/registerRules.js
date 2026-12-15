@@ -1,0 +1,34 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.register = void 0;
+const allowed_1 = require("./allowed");
+const defaultGame_1 = require("@civ-clone/core-game/defaultGame");
+const effects_1 = require("./effects");
+const additionalData_1 = require("@civ-clone/base-unit-experience/additionalData");
+const experience_1 = require("./experience");
+const grants_1 = require("./grants");
+const Promotions_1 = require("./Promotions");
+const experienceRules_1 = require("@civ-clone/base-unit-experience/experienceRules");
+const promote_1 = require("@civ-clone/base-unit-action-promote/promote");
+const register_1 = require("@civ-clone/base-strategy-promotion/register");
+const values_1 = require("./values");
+/**
+ * The add-on's rules, in `game`, after the set's own: experience and its levels, the generic set of promotions with
+ *  what each does and who may take it, choosing them (`PromoteUnit`), the set's own grants of Veteran turned into
+ *  experience, and the computer players' choosing. A set's glue (`@civ-clone/promotions-civ1`, `promotions-civ2`)
+ *  adds its unit types' classes, where its battles give experience, and the Heal order.
+ */
+const register = (game) => {
+    game.availableUnitImprovements.register(...Promotions_1.promotions);
+    (0, experienceRules_1.registerExperience)(game, { prefix: 'promotions' });
+    game.rules.register(...(0, experience_1.experienceNumberRules)(), ...(0, effects_1.effectRules)(game), ...(0, allowed_1.allowedRules)(game), ...(0, grants_1.grantRules)(game), ...(0, values_1.valueRules)(game));
+    // A unit's experience, for its own player (`ui-promotions` keeps it from anyone else).
+    game.additionalData.register(...(0, additionalData_1.experienceAdditionalData)(game));
+    (0, promote_1.registerPromote)(game, { prefix: 'promotions' });
+    (0, register_1.registerPromotionStrategies)(game);
+};
+exports.register = register;
+// The plugin loader imports each package for this side effect.
+(0, exports.register)(defaultGame_1.defaultGame);
+exports.default = exports.register;
+//# sourceMappingURL=registerRules.js.map

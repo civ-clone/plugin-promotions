@@ -1,3 +1,37 @@
 # plugin-promotions
 
-Unit experience and chosen promotions as a [civ-clone](https://github.com/civ-clone) plugin.
+Unit experience and chosen promotions, as a [civ-clone](https://github.com/civ-clone) add-on: units earn experience in
+battle and, at each level, are offered a promotion to choose. Ticked in a new game in civ.one, for any rule set; a game
+it isn't ticked in plays as it always has.
+
+## Packages
+
+- **`@civ-clone/promotions`**: the add-on. Its promotions (Combat I to III, Rough ground I and II, Open ground I and II,
+  Garrison I and II, City assault I and II, Pike line, Mobility, Sentry, Broadside, Ace and, where units have hit points
+  and heal, Medic), which unit classes may take each and what each needs first, the experience a unit earns (Civ4's
+  shape: levels at 2, 5, 10, 17, 26 experience, a barbarian worth at most 10), the Promote order, the Heal order where
+  units heal, and the computer players' choices.
+- **`@civ-clone/promotions-civ1`** and **`@civ-clone/promotions-civ2`**: what the add-on needs of each game, loaded only
+  with that game's units: the class of each unit type, where battle experience comes among its rules, and, for Civ2,
+  its healing, its own chance of a veteran after a win, and Sun Tzu's War Academy.
+- **`@civ-clone/ui-promotions`** (to follow): its part of the renderer.
+
+## Veteran
+
+A unit that can gain experience earns it in place of the Veteran it would have been given: one built where Barracks
+make veterans starts with the experience to its first level, and a win gives experience rather than a chance of
+Veteran. In Civ2 Sun Tzu's War Academy doubles the experience its owner's units earn in battle.
+
+A unit that can't gain experience (Settlers and Engineers, Diplomats and Spies, Caravans and Freight, Explorers,
+transports, missiles) keeps whatever Veteran the game
+gives it, as before.
+
+## Playing it in web-renderer
+
+`npm run build`, then `node integration/run.js <web-renderer checkout>` plays each of civ1, civ1-enhanced, civ2 and
+civ2-enhanced with the add-on and without, from a seed, saves and loads each game, and checks what's described above.
+The checkout must be installed with a web-renderer that offers the add-on.
+
+## Licence
+
+MIT.

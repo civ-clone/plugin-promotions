@@ -1,0 +1,44 @@
+{
+  "name": "@civ-clone/promotions",
+  "version": "0.1.0",
+  "description": "Promotions for any civ-clone game, ticked in New Game's Rules section: units gain experience from battles, and with each level choose a promotion from a small tree (Combat, Rough ground, Open ground, Garrison, City assault, Pike line, Mobility, Sentry, Broadside, Ace, Medic). A set's own veterans become experience instead. Units with hit points can be ordered to heal; computer players choose and heal too.",
+  "main": "index.js",
+  "repository": "git@github.com:civ-clone/plugin-promotions.git",
+  "author": "dom111 <dom111@users.noreply.github.com>",
+  "license": "MIT",
+  "keywords": [
+    "typescript",
+    "civilization",
+    "civ-clone-plugin"
+  ],
+  "civ-clone": {
+    "addOn": {
+      "id": "promotions"
+    }
+  },
+  "peerDependencies": {
+    "@civ-clone/base-civilization-barbarian": "^0.1.1",
+    "@civ-clone/base-strategy-promotion": "^0.1.0",
+    "@civ-clone/base-terrain-desert": "^0.1.0",
+    "@civ-clone/base-terrain-forest": "^0.1.0",
+    "@civ-clone/base-terrain-grassland": "^0.1.0",
+    "@civ-clone/base-terrain-hills": "^0.1.0",
+    "@civ-clone/base-terrain-jungle": "^0.1.0",
+    "@civ-clone/base-terrain-mountains": "^0.1.0",
+    "@civ-clone/base-terrain-plains": "^0.1.0",
+    "@civ-clone/base-terrain-swamp": "^0.1.0",
+    "@civ-clone/base-terrain-tundra": "^0.1.0",
+    "@civ-clone/base-unit-action-heal": "^0.1.0",
+    "@civ-clone/base-unit-action-promote": "^0.1.0",
+    "@civ-clone/base-unit-experience": "^0.1.0",
+    "@civ-clone/base-unit-improvement-veteran": "^0.2.0",
+    "@civ-clone/core-city": "^0.1.28",
+    "@civ-clone/core-game": "^0.1.20",
+    "@civ-clone/core-rule": "^0.1.12",
+    "@civ-clone/core-terrain": "^0.1.0",
+    "@civ-clone/core-unit": "^0.1.33",
+    "@civ-clone/core-unit-promotion": "^0.1.0",
+    "@civ-clone/core-world": "^0.1.27",
+    "@civ-clone/core-yield": "^0.1.0"
+  }
+}

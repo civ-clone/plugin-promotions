@@ -1,0 +1,31 @@
+{
+  "name": "@civ-clone/promotions-civ2",
+  "version": "0.1.0",
+  "description": "Civilization II's units in a civ-clone game with Promotions: the class each takes promotions as, experience from its battles in place of the veteran's draw (double with Sun Tzu's War Academy), and the Heal order beside its own healing. Part of any game that has both, and of no other.",
+  "main": "index.js",
+  "repository": "git@github.com:civ-clone/plugin-promotions.git",
+  "author": "dom111 <dom111@users.noreply.github.com>",
+  "license": "MIT",
+  "keywords": [
+    "typescript",
+    "civilization",
+    "civ-clone-plugin"
+  ],
+  "civ-clone": {
+    "when": [
+      "@civ-clone/promotions",
+      "@civ-clone/civ2-unit"
+    ]
+  },
+  "peerDependencies": {
+    "@civ-clone/base-combat-rounds": "^0.1.1",
+    "@civ-clone/base-unit-experience": "^0.1.0",
+    "@civ-clone/base-unit-healing": "^0.1.2",
+    "@civ-clone/base-unit-veteran-promotion": "^0.2.0",
+    "@civ-clone/civ2-unit": ">=0.1.24",
+    "@civ-clone/core-game": "^0.1.20",
+    "@civ-clone/core-rule": "^0.1.12",
+    "@civ-clone/core-unit": "^0.1.33",
+    "@civ-clone/promotions": "^0.1.0"
+  }
+}

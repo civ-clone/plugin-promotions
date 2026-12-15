@@ -1,0 +1,67 @@
+name: Build, test, and play the plugin in web-renderer
+
+on: [push]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # No lock file, so this tests what a host resolves. This project's dependencies' releases are often only minutes
+      #  old, and nothing here needs a dependency's build script.
+      - run: >-
+          pnpm install --no-frozen-lockfile
+          --config.block-exotic-subdeps=false
+          --config.minimum-release-age=0
+          --config.strict-dep-builds=false
+      - run: npm run prettier:check
+      - run: npm run ts:compile -- --force
+      - run: npm run prettier:format
+      # Stale or never committed output fails, as the packages are published as they are committed.
+      - run: |
+          git status --short --untracked-files=all -- '*.js' '*.d.ts' '*.js.map'
+          test -z "$(git status --porcelain --untracked-files=all -- '*.js' '*.d.ts' '*.js.map')"
+      - run: npm test
+
+  # The proof (civ-clone/web-renderer#1825): the plugin installed in civ.one's renderer, played, saved and loaded, in
+  #  each of its sets, from a seed.
+  web-renderer:
+    # After the build, which fails on stale committed output: this job plays what's committed.
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      # The web-renderer that offers the add-on: its branch doing so, until that's merged, and `main` once it is.
+      - id: renderer
+        run: |
+          if git ls-remote --exit-code https://github.com/civ-clone/web-renderer.git refs/heads/feat/promotions >/dev/null; then
+            echo "ref=feat/promotions" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=main" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        with:
+          repository: civ-clone/web-renderer
+          ref: ${{ steps.renderer.outputs.ref }}
+          path: web-renderer
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+        working-directory: web-renderer
+      - run: node integration/run.js web-renderer
+      # With the plugin and its UI package installed, the renderer still type-checks: what the build writes for them
+      #  (their loaders, page parts and translations) is code TypeScript takes.
+      - run: npm run build:generate-translations-ts && npx tsc --noEmit -p tsconfig.json
+        working-directory: web-renderer
