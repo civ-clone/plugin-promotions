@@ -179,8 +179,6 @@ export default (scope: GameScope): void => {
     order: 10,
     reads: ['promotable'],
     mark: (unit) =>
-      (unit as { promotable?: unknown }).promotable === true
-        ? { text: '⌃', draw: drawMapChevron }
-        : null,
+      unit.promotable === true ? { text: '⌃', draw: drawMapChevron } : null,
   });
 };

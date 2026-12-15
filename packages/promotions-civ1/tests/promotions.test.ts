@@ -345,11 +345,16 @@ describe('Promotions with Civilization’s units', (): void => {
   it('says a unit is promotable only while it’s owed a level and something is on offer for it', async (): Promise<void> => {
     const { game, unit, dependencies } = await setUp(),
       warrior = unit(Warrior),
-      promotable = (): unknown =>
+      settlers = unit(Settlers),
+      promotableOf = (of: Unit): unknown =>
         game.additionalData
-          .getByType(Warrior)
+          .getByType(of.constructor as typeof Unit)
           .find((data) => data.key() === 'promotable')
-          ?.data(warrior);
+          ?.data(of),
+      promotable = (): unknown => promotableOf(warrior);
+
+    // Nothing for a unit that can't gain experience, as `experience` sends.
+    expect(promotableOf(settlers)).to.null;
 
     expect(promotable()).to.false;
 

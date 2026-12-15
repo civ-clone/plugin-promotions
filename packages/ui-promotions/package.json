@@ -24,6 +24,7 @@
     "@civ-clone/base-unit-action-promote": "^0.1.0",
     "@civ-clone/base-unit-experience": "^0.1.0",
     "@civ-clone/base-unit-improvement-veteran": "^0.2.0",
+    "@civ-clone/core-game": "^0.1.20",
     "@civ-clone/core-unit": "^0.1.33",
     "@civ-clone/core-unit-promotion": "^0.1.0",
     "@civ-clone/promotions": "^0.1.0",
