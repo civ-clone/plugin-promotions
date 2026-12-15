@@ -1,6 +1,6 @@
 {
   "name": "@civ-clone/promotions-civ1",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Civilization's units in a civ-clone game with Promotions: the class each takes promotions as, and experience from its battles. Part of any game that has both, and of no other.",
   "main": "index.js",
   "repository": "git@github.com:civ-clone/plugin-promotions.git",
@@ -21,6 +21,6 @@
     "@civ-clone/civ1-unit": "*",
     "@civ-clone/core-game": "^0.1.20",
     "@civ-clone/core-unit": "^0.1.33",
-    "@civ-clone/promotions": "^0.1.3"
+    "@civ-clone/promotions": "^0.1.4"
   }
 }
