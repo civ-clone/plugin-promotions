@@ -26,7 +26,10 @@ const register = (game) => {
     // A unit's experience, for its own player (`ui-promotions` keeps it from anyone else).
     game.additionalData.register(...(0, additionalData_1.experienceAdditionalData)(game));
     (0, promote_1.registerPromote)(game, { prefix: 'promotions' });
-    (0, register_1.registerPromotionStrategies)(game);
+    // The computer players' choosing. They order a damaged unit to heal themselves, where they rest it (simple-ai-client's
+    //  `retreatToHeal`, from civ-clone/simple-ai-client#117), so base-strategy-promotion's approximation of that (`HealUnits`) isn't wanted: it would only hold
+    //  units the computer player leaves free on purpose, a ferry or a Caravan resting in port.
+    (0, register_1.registerPromotionStrategies)(game, { heal: false });
 };
 exports.register = register;
 // The plugin loader imports each package for this side effect.

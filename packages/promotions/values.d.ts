@@ -13,12 +13,12 @@ export declare const WANTED = 4,
  * - Combat, for every unit;
  * - a defender in a city: Garrison, then Pike line;
  * - a unit on rough ground: Rough ground;
- * - beside another player's city: City assault;
+ * - beside an enemy's city (a player it has no ceasefire, peace or alliance with): City assault;
  * - mounted units: Open ground, then Mobility;
  * - ships: Broadside, then Mobility;
  * - aircraft: Ace;
  * - Sentry and Medic, a little, so they're taken once what fits is.
  */
 export declare const valueRules: (
-  game: Pick<Game, 'cities' | 'rules'>
+  game: Pick<Game, 'cities' | 'interactions' | 'rules'>
 ) => PromotionValue[];

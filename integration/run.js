@@ -11,6 +11,10 @@
 //
 // Every game is seeded (PROMOTIONS_SEED, 1 by default), and the first is played twice: the same seed must play the
 // same game, or nothing else here can be trusted.
+//
+// What a short game may never reach is made to happen once, on PROMOTIONS_FORCE_TURN (play.ts's `force`), in every set:
+// a battle through the game's own Attack, a Barracks grant, a unit of a computer player's owed a level, and, where units
+// have hit points, one of theirs damaged in its city.
 
 const { execFileSync } = require('child_process');
 const fs = require('fs');
@@ -100,7 +104,8 @@ fs.readdirSync(path.join(here, 'packages')).forEach((name) => {
 ['buildPluginList.js', 'buildTranslationList.js'].forEach((script) =>
   execFileSync(process.execPath, [script], {
     cwd: webRenderer,
-    stdio: 'ignore',
+    // Their errors reach the log, so a failure says why.
+    stdio: ['ignore', 'ignore', 'inherit'],
   })
 );
 
@@ -133,6 +138,60 @@ fs.mkdirSync(path.dirname(driver), { recursive: true });
     path.join(path.dirname(driver), file)
   )
 );
+
+// The driver type-checked, as esbuild doesn't (this repository's `tsconfig` covers `packages/` only), with the
+//  renderer's TypeScript, where its imports resolve. Only its own files' errors count: the engine's and the renderer's
+//  sources are checked where they're built.
+const typeErrors = (() => {
+  const directory = path.dirname(driver);
+
+  fs.writeFileSync(
+    path.join(directory, 'tsconfig.typecheck.json'),
+    JSON.stringify({
+      compilerOptions: {
+        baseUrl: webRenderer,
+        esModuleInterop: true,
+        lib: ['es2022'],
+        module: 'commonjs',
+        moduleResolution: 'node',
+        noEmit: true,
+        paths: { 'web-renderer/*': ['./*'] },
+        resolveJsonModule: true,
+        skipLibCheck: true,
+        strict: true,
+        target: 'es2022',
+        types: ['node'],
+      },
+      files: ['play.ts', 'seed.ts'],
+    })
+  );
+
+  try {
+    execFileSync(
+      process.execPath,
+      [
+        require.resolve('typescript/bin/tsc', { paths: [webRenderer] }),
+        '-p',
+        'tsconfig.typecheck.json',
+      ],
+      { cwd: directory, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
+    );
+
+    return [];
+  } catch (error) {
+    const output = `${error.stdout ?? ''}`,
+      // Its own files' errors, and any not in a file (a bad option, a missing type).
+      own = output
+        .split('\n')
+        .filter((line) => /^((play|seed)\.ts\(|error TS)/.test(line));
+
+    // A tsc that found errors only in the engine's or the renderer's sources passes; one that didn't run, or ended
+    //  without saying why, doesn't.
+    return own.length > 0 || /error TS\d+/.test(output)
+      ? own
+      : [`tsc didn't run: ${error.message.split('\n')[0]}`];
+  }
+})();
 
 require(path.join(webRenderer, 'node_modules', 'esbuild')).buildSync({
   entryPoints: [driver],
@@ -169,6 +228,7 @@ const SETS = (
       set,
       {
         plain: play('plain', fileOf(`${set}-plain`), { PROMOTIONS_SET: set }),
+        bare: play('bare', fileOf(`${set}-bare`), { PROMOTIONS_SET: set }),
         ticked: play('ticked', fileOf(`${set}-ticked`), {
           PROMOTIONS_SET: set,
         }),
@@ -246,9 +306,23 @@ const all = (report) => report.ticked;
 
 const checks = [
   [
-    'the add-on is offered for every set',
-    each(({ plain }) => plain.offered.includes('promotions')),
-    SETS.map((set) => [set, true]),
+    'the add-on is offered for every set, by the worker and in civ.one’s plugin list',
+    each(({ plain }, set) => [
+      plain.offered.includes('promotions'),
+      plain.offeredFor.includes(set),
+      plain.listedFor.includes(set),
+    ]),
+    SETS.map((set) => [set, [true, true, true]]),
+  ],
+  [
+    'unticked, a game plays as it does where the add-on isn’t installed at all',
+    each(({ plain, bare }) => [
+      JSON.stringify(plain.players) === JSON.stringify(bare.players),
+      plain.plainDigest === bare.plainDigest,
+      bare.offered.includes('promotions'),
+      bare.present,
+    ]),
+    SETS.map((set) => [set, [true, true, false, 0]]),
   ],
   [
     'unticked, a game has none of its rules, offers no unit Promote or Heal, and saves no add-on',
@@ -294,8 +368,12 @@ const checks = [
   ],
   [
     'no worker errors',
-    each(({ plain, ticked }) => [plain.workerErrors, ticked.workerErrors]),
-    SETS.map((set) => [set, [[], []]]),
+    each(({ plain, bare, ticked }) => [
+      plain.workerErrors,
+      bare.workerErrors,
+      ticked.workerErrors,
+    ]),
+    SETS.map((set) => [set, [[], [], []]]),
   ],
   [
     'the same seed plays the same game',
@@ -321,14 +399,47 @@ const checks = [
     SETS.map((set) => [set, true]),
   ],
   [
-    'units earn experience in battle, and computer players choose promotions with it, in the games played (a short game of Civ2 may see little fighting)',
-    [
-      SETS.some((set) => (all(played[set].ticked).xpByCause.battle ?? 0) > 0),
-      SETS.some(
-        (set) => Object.keys(all(played[set].ticked).takenByPlayer).length > 0
-      ),
-    ],
-    [true, true],
+    'in every set, a battle won through the game’s own Attack gives the winner experience',
+    each(({ ticked }) => {
+      const battle = all(ticked).forced?.battle;
+
+      return typeof battle === 'object' && battle !== null
+        ? battle.gained > 0
+        : battle ?? 'not forced';
+    }),
+    SETS.map((set) => [set, true]),
+  ],
+  [
+    'in every set, a unit owed a level is promoted by the computer player that plays its seat',
+    each(({ ticked }) => {
+      const forced = all(ticked).forced;
+
+      return (forced?.pupilChose ?? []).length > 0;
+    }),
+    SETS.map((set) => [set, true]),
+  ],
+  [
+    'in every set, Barracks give a unit that can gain experience the experience to its first level, not Veteran',
+    each(({ ticked }) => {
+      const barracks = all(ticked).forced?.barracks;
+
+      return typeof barracks === 'object' && barracks !== null
+        ? [
+            barracks.xp > 0,
+            barracks.level,
+            barracks.veteran,
+            barracks.fromBuilding === barracks.xp,
+          ]
+        : barracks ?? 'not forced';
+    }),
+    SETS.map((set) => [set, [true, 1, false, true]]),
+  ],
+  [
+    'where units have hit points, the computer player that plays a seat orders a damaged unit resting in its city to Heal',
+    each(({ ticked }, set) =>
+      civ2(set) ? all(ticked).forced?.patientHealing ?? false : null
+    ),
+    SETS.map((set) => (civ2(set) ? [set, true] : [set, null])),
   ],
   [
     'no Veteran on a unit that can gain experience, no experience on one that can’t, no level taken twice',
@@ -444,8 +555,12 @@ const checks = [
     SETS.map((set) => [set, [null, true, true, []]]),
   ],
   [
-    'a save made with it is refused without it',
-    SETS.map((set) => [set, typeof loads[set].missing.failure === 'string']),
+    'a save made with it is refused without it, saying so',
+    SETS.map((set) => [
+      set,
+      /"promotions" add-on/.test(loads[set].missing.failure ?? '') ||
+        loads[set].missing.failure,
+    ]),
     SETS.map((set) => [set, true]),
   ],
   [
@@ -460,6 +575,7 @@ const checks = [
     ]),
     SETS.map((set) => [set, [null, 0, null]]),
   ],
+  ['the harness type-checks', typeErrors.slice(0, 10), []],
   [
     'whose UI packages import only what the renderer exports, as peers',
     /^PASS packages/m.test(packagesCheck) ||
