@@ -70,7 +70,7 @@ i18next.addResources('en', 'default', {
   'Civilopedia.kind.promotion': 'Promotion',
   'Civilopedia.name.PromoteUnit': 'Experience',
   'Civilopedia.text.PromoteUnit':
-    'A unit that fights earns experience from each battle it wins: more for beating a stronger unit, and never more than {{barbarians}} in all from barbarians. Its levels come at {{levels}} experience, and at each it chooses a promotion with the Promote order, from those its kind of unit can take and has the promotions before it for. Settlers, Diplomats, Caravans and the like earn none.',
+    'A unit that fights earns experience from each battle it wins: more for beating a stronger unit, though fighting barbarians never takes it past {{barbarians}}. Its levels come at {{levels}} experience and so on, and at each it chooses a promotion with the Promote order, from those its kind of unit can take and has the promotions before it for. Settlers, Diplomats, Caravans and the like earn none.',
   'Civilopedia.name.Veteran': 'Veteran',
   'Civilopedia.text.Veteran':
     'With Promotions, a unit that can earn experience is never made a veteran: what would have made it one (Barracks, say) gives it the experience to its next level instead, and a battle won gives it experience. A unit that earns none is still made a veteran as before.',
