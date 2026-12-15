@@ -1,10 +1,12 @@
 import Game from '@civ-clone/core-game/Game';
 import { allowedRules } from './allowed';
+import { availableRules } from './available';
 import { defaultGame } from '@civ-clone/core-game/defaultGame';
 import { effectRules } from './effects';
 import { experienceAdditionalData } from '@civ-clone/base-unit-experience/additionalData';
 import { experienceNumberRules } from './experience';
 import { grantRules } from './grants';
+import { nextLevelAdditionalData } from './nextLevel';
 import { promotableAdditionalData } from './promotable';
 import { promotions } from './Promotions';
 import { readyRules } from './ready';
@@ -32,13 +34,15 @@ export const register = (game: Game): void => {
     ...grantRules(game),
     ...valueRules(game),
     ...readyRules(game),
-    ...takenRules(game)
+    ...takenRules(game),
+    ...availableRules(game)
   );
 
-  // A unit's experience, and whether it has a promotion to choose, for its own player (`ui-promotions` keeps them from
-  //  anyone else).
+  // A unit's experience, what its next level not yet reached needs, and whether it has a promotion to choose, for its
+  //  own player (`ui-promotions` keeps them from anyone else).
   game.additionalData.register(
     ...experienceAdditionalData(game),
+    ...nextLevelAdditionalData(game),
     ...promotableAdditionalData(game)
   );
 

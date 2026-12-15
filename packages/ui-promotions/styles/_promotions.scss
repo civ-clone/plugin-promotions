@@ -1,0 +1,5 @@
+// The Next Turn button's orb while a promotion can be taken (`PromotionAvailable`), in the chevron's gold, as each of
+//  the other kinds is in its own orb's tint.
+.ui-next-turn[data-kind='PromotionAvailable'] {
+  --next-turn-tint: #f2c94c;
+}

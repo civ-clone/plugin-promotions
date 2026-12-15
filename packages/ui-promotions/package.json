@@ -1,7 +1,7 @@
 {
   "name": "@civ-clone/ui-promotions",
   "version": "0.1.3",
-  "description": "What civ-clone's renderer shows of Promotions: the Promote order on V and its window, a unit's experience and its promotions' icons, a chevron on a unit with a promotion to choose, the notice that it has, and the Civilopedia's pages.",
+  "description": "What civ-clone's renderer shows of Promotions: the Promote order on V and its window, a unit's experience and its promotions' icons, a chevron on a unit with a promotion to choose, the notice that it has (opening that unit's window), an orb and Next Turn item while a promotion can be taken, and the Civilopedia's pages.",
   "repository": "git@github.com:civ-clone/plugin-promotions.git",
   "author": "dom111 <dom111@users.noreply.github.com>",
   "license": "MIT",
@@ -17,6 +17,7 @@
     "ui": {
       "page": "./page.ts",
       "worker": "./worker.ts",
+      "styles": "./styles/_promotions.scss",
       "translations": "./translations"
     }
   },
@@ -32,10 +33,12 @@
     "@civ-clone/ui-client": "*",
     "@civ-clone/ui-component-choice-window": "*",
     "@civ-clone/ui-hud": "*",
+    "@civ-clone/ui-map": "*",
     "@civ-clone/ui-platform": "*",
     "@civ-clone/ui-protocol": "*",
     "@civ-clone/ui-reports": "*",
     "@civ-clone/ui-worker-client": "*",
+    "@dom111/element": "*",
     "i18next": "*"
   }
 }

@@ -10,16 +10,19 @@ it isn't ticked in plays as it always has.
   Garrison I and II, City assault I and II, Pike line, Mobility, Sentry, Broadside, Ace and, where units have hit points
   and heal, Medic), which unit classes may take each and what each needs first, the experience a unit earns (Civ4's
   shape: levels at 2, 5, 10, 17, 26 experience, a barbarian worth at most 10), the Promote order, the Heal order where
-  units heal, and the computer players' choices.
+  units heal, the computer players' choices, and `PromotionAvailable`, a player action (never mandatory, so computer
+  players aren't offered it) while one of a player's units can take a promotion now.
 - **`@civ-clone/promotions-civ1`** and **`@civ-clone/promotions-civ2`**: what the add-on needs of each game, loaded only
   with that game's units: the class of each unit type, where battle experience comes among its rules, and, for Civ2,
   its healing, its own chance of a veteran after a win, and Sun Tzu's War Academy.
 - **`@civ-clone/ui-promotions`**: its part of the renderer: the Promote order on V and its window (what each promotion
   does as icons, the words in their tooltips; it opens again while a level is still owed), a unit's experience and its
-  promotions' icons in its details, a chevron on the map over a unit of yours with a promotion to choose, the notice
-  that it has one, and the Civilopedia's pages, under their own heading after the units'. A unit's experience is sent
-  only to its own player; its promotions, Veteran among them, to everyone who sees it. The icons and the chevron are
-  drawn in code. It needs the renderer's seams from civ-clone/web-renderer#2079, #2080, #2081 and #2082.
+  promotions' icons in its details, a chevron on the map over a unit of yours with a promotion to choose, a notice
+  for each unit that has one, which opens its window, a button beside choosing research while one of your units can
+  take a promotion now, which leads to each in turn and doesn't hold up the turn, and the Civilopedia's pages, under
+  their own heading after the units'. A unit's experience is sent only to its own player; its promotions, Veteran among
+  them, to everyone who sees it. The icons and the chevron are drawn in code. It needs the renderer's seams from
+  civ-clone/web-renderer#2079, #2080, #2081, #2082, #2086 and #2090.
 
 ## Veteran
 

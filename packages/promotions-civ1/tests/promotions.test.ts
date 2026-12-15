@@ -28,7 +28,10 @@ import FillGenerator from '@civ-clone/simple-world-generator/tests/lib/FillGener
 import { Game } from '@civ-clone/core-game';
 import Ceasefire from '@civ-clone/base-diplomacy-declaration-ceasefire/Ceasefire';
 import Peace from '@civ-clone/base-diplomacy-declaration-peace/Peace';
+import MandatoryPlayerAction from '@civ-clone/core-player/MandatoryPlayerAction';
 import Player from '@civ-clone/core-player/Player';
+import PlayerAction from '@civ-clone/core-player/PlayerAction';
+import { PromotionAvailable } from '@civ-clone/promotions/available';
 import PromoteUnit from '@civ-clone/base-unit-action-promote/PromoteUnit';
 import Unit from '@civ-clone/core-unit/Unit';
 import Veteran from '@civ-clone/base-unit-improvement-veteran/UnitImprovements/Veteran';
@@ -390,6 +393,86 @@ describe('Promotions with Civilization’s units', (): void => {
 
     expect(levelsOwed(warrior, dependencies)).to.above(0);
     expect(promotable()).to.false;
+  });
+
+  it('says what a unit’s next level not yet reached needs, past the levels it’s owed', async (): Promise<void> => {
+    const { game, unit, dependencies } = await setUp(),
+      warrior = unit(Warrior),
+      settlers = unit(Settlers),
+      dataOf = (of: Unit, key: string): any =>
+        game.additionalData
+          .getByType(of.constructor as typeof Unit)
+          .find((data) => data.key() === key)
+          ?.data(of),
+      read = (): [number, number | null, number | null] => {
+        const { xp, next } = dataOf(warrior, 'experience');
+
+        return [xp, next, dataOf(warrior, 'nextLevelExperience')];
+      };
+
+    expect(dataOf(settlers, 'nextLevelExperience')).to.null;
+
+    // Civilization IV's levels: 2, 5, 10, 17 and 26.
+    expect(read()).to.deep.equal([0, 2, 2]);
+
+    // Two levels owed: the next to take is 2, which it has passed; the next it hasn't reached is 10.
+    gainExperience(warrior, 8, 'event', dependencies);
+
+    expect(read()).to.deep.equal([8, 2, 10]);
+
+    new PromoteUnit(
+      warrior.tile(),
+      warrior.tile(),
+      warrior,
+      game.rules
+    ).perform(offeredPromotions(warrior, game)[0].name);
+
+    expect(read()).to.deep.equal([8, 5, 10]);
+  });
+
+  it('offers the player a promotion to take for each unit with one, never as a mandatory action', async (): Promise<void> => {
+    const { game, player, rival, unit, dependencies } = await setUp(),
+      warrior = unit(Warrior),
+      spearman = unit(Units.Spearman),
+      available = (of = player): (PlayerAction & { value(): Unit })[] =>
+        of
+          .actions()
+          .filter((action) => action instanceof PromotionAvailable) as any;
+
+    // At the start of the turn, with their moves.
+    warrior.moves().set(1);
+    spearman.moves().set(1);
+
+    expect(available()).to.be.empty;
+
+    gainExperience(warrior, 2, 'event', dependencies);
+    gainExperience(spearman, 2, 'event', dependencies);
+
+    const units = () => available().map((action) => action.value()),
+      named = () =>
+        units().map((each) =>
+          each === warrior ? 'warrior' : each === spearman ? 'spearman' : '?'
+        );
+
+    expect(named()).to.deep.equal(['warrior', 'spearman']);
+    expect(
+      available().some((action) => action instanceof MandatoryPlayerAction)
+    ).to.be.false;
+    expect(available(rival)).to.be.empty;
+
+    new PromoteUnit(
+      warrior.tile(),
+      warrior.tile(),
+      warrior,
+      game.rules
+    ).perform(offeredPromotions(warrior, game)[0].name);
+
+    expect(named()).to.deep.equal(['spearman']);
+
+    // One with no moves left can't be given the order this turn, on the page.
+    spearman.moves().set(0);
+
+    expect(available()).to.be.empty;
   });
 
   it('registers each promotion for saves to name, with a name no other class has', async (): Promise<void> => {

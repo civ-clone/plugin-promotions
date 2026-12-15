@@ -9,6 +9,7 @@ import {
   drawIcon,
   drawMapChevron,
   icons,
+  SIZE,
   promoteMark,
   spriteOf,
 } from './icons';
@@ -20,7 +21,13 @@ import {
   UnitActionPromptContext,
   unitActionPrompts,
 } from '@civ-clone/ui-hud/lib/unitActionPrompts';
+import Action from '@civ-clone/ui-hud/components/Actions/Action';
 import { GameScope } from '@civ-clone/ui-platform/lib/registry';
+import MapPortal from '@civ-clone/ui-map/MapPortal';
+import { PlayerAction, Unit } from '@civ-clone/ui-protocol/types';
+import Transport from '@civ-clone/ui-client/Transport';
+import { registerPlayerAction } from '@civ-clone/ui-hud/components/Actions';
+import { s } from '@dom111/element';
 import { UnitDetailIcon } from '@civ-clone/ui-client/lib/unitDetailRows';
 import { keyTaken } from '@civ-clone/ui-client/lib/gameKeys';
 import { pluginArt } from '@civ-clone/ui-assets/lib/pluginArt';
@@ -37,6 +44,14 @@ type Experience = {
   next: number | null;
   levels: number;
   owed: number;
+};
+
+// What a unit's next level not yet reached needs (`nextLevelExperience`, the add-on's): past `next` while a level is
+//  owed. `null` where it isn't sent.
+const nextLevelOf = (unit: object): number | null => {
+  const next = (unit as { nextLevelExperience?: unknown }).nextLevelExperience;
+
+  return typeof next === 'number' ? next : null;
 };
 
 const experienceOf = (unit: object): Experience | null => {
@@ -186,11 +201,68 @@ export const promotePrompt = (
 };
 
 /**
+ * The add-on's `PromotionAvailable`, while one of the player's units has a promotion it can take now: an orb beside
+ *  choosing research and the rest, and an item in the Next Turn button's queue. Opening it makes that unit active (woken
+ *  first if it's sleeping or fortified, as choosing it from a stack does) and opens its Promote window. The engine
+ *  offers one for each such unit: the Next Turn button leads to each in turn. Never mandatory, so it doesn't hold up the turn: opened, it
+ *  leaves the queue for the rest of the turn, whether a promotion was chosen or not.
+ */
+export class PromotionAvailableAction extends Action {
+  #portal: MapPortal;
+
+  constructor(action: PlayerAction, portal: MapPortal, transport: Transport) {
+    super(action, transport);
+
+    this.#portal = portal;
+  }
+
+  override build(): void {
+    // Drawn for the screen's pixels, at an icon's size.
+    const size =
+        SIZE * Math.max(1, Math.ceil(globalThis.devicePixelRatio ?? 1)),
+      button = s(
+        `<button class="btn-bare notice" title="${t(
+          'Actions.PromotionAvailable.title'
+        )}"><canvas width="${size}" height="${size}" style="width: ${SIZE}px; height: ${SIZE}px"></canvas></button>`
+      ),
+      canvas = button.querySelector('canvas')!,
+      context = canvas.getContext('2d');
+
+    if (context !== null) {
+      context.scale(size, size);
+      drawChevron(context);
+    }
+
+    this.append(button);
+  }
+
+  override activate(): void {
+    const unit = this.value() as Unit;
+
+    // Nothing to do for one that can't move now, as the order would be dropped (civ-clone/web-renderer#2088): the engine
+    //  stops offering it once its actions come again.
+    if (unit.moves.value <= 0) {
+      return;
+    }
+
+    if (!unit.active) {
+      this.transport().send('action', { name: 'InactiveUnit', id: unit.id });
+    }
+
+    this.#portal.emit('activate-unit', unit, 'PromoteUnit');
+
+    // Not `complete()`: the orb stays while the unit can still take a promotion (its window closed unanswered, say), and
+    //  goes once the engine stops offering it.
+  }
+}
+
+/**
  * Promotions' page part, in a game that has the add-on:
  *  - the Promote order, on `v`, with a chevron over the unit on its button, opens a window to choose a promotion from;
  *  - a unit's details say its experience ("Experience 7 / 10") and show its promotions' icons;
  *  - a unit of the player's own with a promotion to choose is marked on the map with a chevron (no one else is sent
  *    its experience, so no one else sees it);
+ *  - while one can take a promotion now, an orb and a Next Turn item lead to it (`PromotionAvailableAction`);
  *  - each promotion's icon, a badge drawn in code, is in every pack.
  * Everything is registered through `scope`, so it goes when the game is left.
  */
@@ -201,6 +273,15 @@ export default (scope: GameScope): void => {
     scope.register(unitActionKeys, 'PromoteUnit', { key });
   }
 
+  // After the units awaiting orders, before the cities in disorder; among the orbs, before them too.
+  registerPlayerAction(scope, 'PromotionAvailable', {
+    panel: 'primary',
+    priority: 20,
+    queue: 45,
+    leavesQueueOnceOpened: true,
+    component: (action, { portal, transport }) =>
+      new PromotionAvailableAction(action, portal, transport),
+  });
   scope.register(unitActionPrompts, 'PromoteUnit', {
     prompt: (context) => promotePrompt(context),
   });
@@ -233,18 +314,20 @@ export default (scope: GameScope): void => {
     row: (unit) => {
       const experience = experienceOf(unit);
 
-      return experience === null
-        ? null
-        : {
-            label: t('Promotions.experience'),
-            value:
-              experience.next === null
-                ? String(experience.xp)
-                : t('Promotions.experienceOf', {
-                    xp: experience.xp,
-                    next: experience.next,
-                  }),
-          };
+      if (experience === null) {
+        return null;
+      }
+
+      // Over the next level it hasn't reached: with levels owed, the next level to take is one it has passed ("8 / 5").
+      const next = experience.owed > 0 ? nextLevelOf(unit) : experience.next;
+
+      return {
+        label: t('Promotions.experience'),
+        value:
+          next === null
+            ? String(experience.xp)
+            : t('Promotions.experienceOf', { xp: experience.xp, next }),
+      };
     },
   });
 
@@ -257,9 +340,10 @@ export default (scope: GameScope): void => {
         .map((promotion) => ({
           sprite: spriteOf(promotion)!,
           label: promotionName(promotion),
-          // In art without the icons, rather than the name's first letter, which Combat and City assault share.
+          // In art without the icons: a letter for the line, with its level where it has levels ("C1"), each line's
+          //  letter its own (Combat and City assault share a first letter).
           initial: t(`Promotions.initial.${promotion}`, {
-            defaultValue: promotionName(promotion).slice(0, 2),
+            defaultValue: Array.from(promotionName(promotion))[0] ?? '?',
           }),
         }));
 
