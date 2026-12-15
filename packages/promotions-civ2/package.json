@@ -20,8 +20,9 @@
   "peerDependencies": {
     "@civ-clone/base-combat-rounds": "^0.1.1",
     "@civ-clone/base-unit-experience": "^0.1.0",
+    "@civ-clone/base-unit-healing": "^0.1.2",
     "@civ-clone/base-unit-veteran-promotion": "^0.2.0",
-    "@civ-clone/civ2-unit": "*",
+    "@civ-clone/civ2-unit": ">=0.1.24",
     "@civ-clone/core-game": "^0.1.20",
     "@civ-clone/core-rule": "^0.1.12",
     "@civ-clone/core-unit": "^0.1.33",

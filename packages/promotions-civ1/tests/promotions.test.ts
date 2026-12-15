@@ -34,7 +34,8 @@ import { civ1Classes } from '../classes';
 import { expect } from 'chai';
 import { offeredPromotions } from '@civ-clone/base-unit-action-promote/promote';
 import { promotionClassOf } from '@civ-clone/core-unit-promotion/allowed';
-import registerCiv1 from '../registerRules';
+import registerCiv1, { CIV1_DEFEATED_RULE } from '../registerRules';
+import { getRules as civ1Defeated } from '@civ-clone/civ1-unit/Rules/Unit/defeated';
 import registerPromotions from '@civ-clone/promotions/registerRules';
 import { strength } from '@civ-clone/core-unit/strength';
 import unitYields from '@civ-clone/civ1-unit/Rules/Unit/yield';
@@ -153,6 +154,27 @@ describe('Promotions with Civilization’s units', (): void => {
     expect(
       grantPromotion(warrior, CombatIPromotion, 'choice', deps)
     ).to.be.instanceOf(CombatIPromotion);
+  });
+
+  it('places its battle experience straight before civ1-unit destroys the loser', async (): Promise<void> => {
+    const { game } = await setUp();
+
+    // civ1-unit's own, as its set registers them: the rest of this suite plays battles out without them.
+    game.rules.register(
+      ...civ1Defeated(
+        game.cities,
+        game.rules,
+        game.tileImprovements,
+        game.units
+      )
+    );
+
+    const ordered = game.rules.get(Defeated).map((rule) => rule.id());
+
+    expect(game.rules.getById(CIV1_DEFEATED_RULE)).not.to.null;
+    expect(ordered.indexOf('promotions:unit/defeated/experience')).to.equal(
+      ordered.indexOf(CIV1_DEFEATED_RULE) - 1
+    );
   });
 
   it('gives a winning attacker 4 × D / A experience, clamped to 1 to 10, and the loser nothing', async (): Promise<void> => {

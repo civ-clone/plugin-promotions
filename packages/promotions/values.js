@@ -43,7 +43,9 @@ const valueRules = (game) => {
     return [
         value('combat', [Promotions_1.CombatIPromotion, Promotions_1.CombatIIPromotion, Promotions_1.CombatIIIPromotion], () => true, exports.COMBAT),
         value('garrison', [Promotions_1.GarrisonIPromotion, Promotions_1.GarrisonIIPromotion], (unit) => classOf(unit) === classes_1.FOOT_DEFENDER && inCity(unit), exports.WANTED),
-        value('pike-line', [Promotions_1.PikeLinePromotion], (unit) => classOf(unit) === classes_1.FOOT_DEFENDER && inCity(unit), exports.ALSO_WANTED),
+        value('pike-line', [Promotions_1.PikeLinePromotion], 
+        // After Garrison and no more than Combat (§10: "Garrison, then Combat"), which comes first in the order.
+        (unit) => classOf(unit) === classes_1.FOOT_DEFENDER && inCity(unit), exports.COMBAT),
         value('rough-ground', [Promotions_1.RoughGroundIPromotion, Promotions_1.RoughGroundIIPromotion], onRoughGround, exports.WANTED),
         value('city-assault', [Promotions_1.CityAssaultIPromotion, Promotions_1.CityAssaultIIPromotion], besideRivalCity, exports.WANTED),
         value('open-ground', [Promotions_1.OpenGroundIPromotion, Promotions_1.OpenGroundIIPromotion], (unit) => classOf(unit) === classes_1.MOUNTED, exports.WANTED),

@@ -24,7 +24,9 @@ import Unit from '@civ-clone/core-unit/Unit';
 import World from '@civ-clone/core-world/World';
 import { civ2Classes } from '../classes';
 import { expect } from 'chai';
+import { grantPromotion } from '@civ-clone/core-unit-promotion/promotions';
 import { hasHealing } from '@civ-clone/core-unit-promotion/capabilities';
+import { promotionHealingSteps } from '@civ-clone/core-unit-promotion/effects';
 import { promotionRequirements } from '@civ-clone/core-unit-promotion/allowed';
 import registerCiv2 from '../registerRules';
 import registerCiv2Units from '@civ-clone/civ2-unit/registerRules';
@@ -58,7 +60,13 @@ const setUp = async ({ sunTzu = false } = {}) => {
       return created;
     };
 
-  return { game, unit, dependencies: experienceDependencies(game) };
+  return {
+    game,
+    player,
+    world,
+    unit,
+    dependencies: experienceDependencies(game),
+  };
 };
 
 describe('Promotions with Civilization II’s units', (): void => {
@@ -159,5 +167,29 @@ describe('Promotions with Civilization II’s units', (): void => {
     expect(
       promotionRequirements(MedicPromotion, null, { ruleRegistry: game.rules })
     ).not.to.null;
+  });
+
+  it('heals the units on a Medic’s tile a step more a turn, and no others', async (): Promise<void> => {
+    const { game, player, world, unit } = await setUp(),
+      medic = unit(Units.Musketman),
+      beside = unit(Units.Musketman),
+      elsewhere = new Units.Musketman(
+        null,
+        player,
+        world.get(0, 0),
+        game.rules
+      );
+
+    game.units.register(elsewhere);
+
+    expect(promotionHealingSteps(beside, game.rules)).to.equal(0);
+
+    grantPromotion(medic, MedicPromotion, 'choice', {
+      ruleRegistry: game.rules,
+      unitImprovementRegistry: game.unitImprovements,
+    });
+
+    expect(promotionHealingSteps(beside, game.rules)).to.equal(1);
+    expect(promotionHealingSteps(elsewhere, game.rules)).to.equal(0);
   });
 });

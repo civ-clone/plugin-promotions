@@ -27,7 +27,7 @@
     "@civ-clone/base-unit-action-heal": "^0.1.0",
     "@civ-clone/base-unit-action-promote": "^0.1.0",
     "@civ-clone/base-unit-experience": "^0.1.0",
-    "@civ-clone/base-unit-healing": "^0.1.1",
+    "@civ-clone/base-unit-healing": "^0.1.2",
     "@civ-clone/base-unit-improvement-veteran": "^0.2.0",
     "@civ-clone/base-unit-veteran-promotion": "^0.2.0",
     "@civ-clone/civ1-unit": "github:civ-clone/civ1-unit#3fee192075407a35e3ccbd6e628242411e7f70eb",

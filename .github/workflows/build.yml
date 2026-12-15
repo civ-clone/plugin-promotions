@@ -5,6 +5,7 @@ on: [push]
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -32,7 +33,10 @@ jobs:
   # The proof (civ-clone/web-renderer#1825): the plugin installed in civ.one's renderer, played, saved and loaded, in
   #  each of its sets, from a seed.
   web-renderer:
+    # After the build, which fails on stale committed output: this job plays what's committed.
+    needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       # The web-renderer that offers the add-on: its branch doing so, until that's merged, and `main` once it is.

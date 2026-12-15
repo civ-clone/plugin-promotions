@@ -104,8 +104,9 @@ export const valueRules = (
     value(
       'pike-line',
       [PikeLinePromotion],
+      // After Garrison and no more than Combat (§10: "Garrison, then Combat"), which comes first in the order.
       (unit: Unit): boolean => classOf(unit) === FOOT_DEFENDER && inCity(unit),
-      ALSO_WANTED
+      COMBAT
     ),
     value(
       'rough-ground',

@@ -444,12 +444,14 @@ const watch = async (): Promise<void> => {
 
     const promote = actionNamed(chooser, 'PromoteUnit'),
       targets = promote === undefined ? [] : targetsOf(promote),
+      // None of these may be offered to a fresh Musketman: one that needs Combat II, Veteran (no choice), one for
+      //  ships, and no promotion at all.
       forgeries = [
         'CombatIIIPromotion',
         'Veteran',
         'BroadsidePromotion',
         'NotAPromotion',
-      ].filter((choice) => !targets.includes(choice));
+      ];
 
     forged.offered = promote !== undefined;
     forged.targets = targets;
@@ -552,6 +554,7 @@ const watch = async (): Promise<void> => {
       forged.healOffered = heal !== undefined;
       heal?.perform();
       actionNamed(resting, 'Sleep')?.perform();
+      forged.restingAsleep = resting.busy() !== null;
 
       pair = [healing, resting];
       pairFrom = turns;
@@ -728,7 +731,7 @@ new Game(
     receivers.get('start')!(null);
 
     // The game ends itself in `stopAt`: this only gives up on one that never gets there.
-    await until(() => false, 360000);
+    await until(() => false, 60000);
 
     throw new Error(
       `the game never reached turn ${TURNS}: ${JSON.stringify(workerErrors())}`
@@ -773,7 +776,7 @@ new Game(
     })
   );
 
-  await until(() => false, 360000);
+  await until(() => false, 60000);
 
   throw new Error('the loaded game never played 5 turns');
 })().catch((error: Error) => {

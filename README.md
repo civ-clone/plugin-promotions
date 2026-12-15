@@ -14,7 +14,7 @@ it isn't ticked in plays as it always has.
 - **`@civ-clone/promotions-civ1`** and **`@civ-clone/promotions-civ2`**: what the add-on needs of each game, loaded only
   with that game's units: the class of each unit type, where battle experience comes among its rules, and, for Civ2,
   its healing, its own chance of a veteran after a win, and Sun Tzu's War Academy.
-- **`@civ-clone/ui-promotions`**: its part of the renderer.
+- **`@civ-clone/ui-promotions`** (to follow): its part of the renderer.
 
 ## Veteran
 
@@ -22,7 +22,8 @@ A unit that can gain experience earns it in place of the Veteran it would have b
 make veterans starts with the experience to its first level, and a win gives experience rather than a chance of
 Veteran. In Civ2 Sun Tzu's War Academy doubles the experience its owner's units earn in battle.
 
-A unit that can't gain experience (Settlers, Diplomats, Caravans, transports, missiles) keeps whatever Veteran the game
+A unit that can't gain experience (Settlers and Engineers, Diplomats and Spies, Caravans and Freight, Explorers,
+transports, missiles) keeps whatever Veteran the game
 gives it, as before.
 
 ## Playing it in web-renderer

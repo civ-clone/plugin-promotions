@@ -151,6 +151,8 @@ const play = (scenario, file, env = {}) => {
     cwd: webRenderer,
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
+    // A game that hangs fails rather than holding CI for an hour.
+    timeout: 15 * 60 * 1000,
     env: { ...process.env, ...env },
   });
 
@@ -174,7 +176,14 @@ const SETS = (
     ])
   ),
   [first] = SETS,
-  again = play('ticked', fileOf(`${first}-again`), { PROMOTIONS_SET: first }),
+  // The first set, and Civ2's if it's played, as its battles draw the most numbers: each played again from its seed.
+  replayed = [...new Set([first, ...SETS.filter((set) => set === 'civ2')])],
+  again = Object.fromEntries(
+    replayed.map((set) => [
+      set,
+      play('ticked', fileOf(`${set}-again`), { PROMOTIONS_SET: set }),
+    ])
+  ),
   loads = Object.fromEntries(
     SETS.map((set) => [
       set,
@@ -206,6 +215,8 @@ const healChecks = ({ ticked }) => {
     healed: rows.length > 1 && rows.at(-1)[0] < rows[0][0],
     alike,
     healingAtFirst: rows[0]?.[2] ?? null,
+    restingAsleep: ticked.ticked.forced?.restingAsleep ?? null,
+    noneLost: rows.every(([, , , lost]) => !lost),
     wokenWhole: ticked.ticked.healWake,
   };
 };
@@ -251,14 +262,30 @@ const checks = [
     SETS.map((set) => [set, [0, 0, true, null, null]]),
   ],
   [
-    'ticked, its rules are in the game, its save names it, and nothing draws from Math.random',
-    each(({ ticked }) => [
+    'ticked, its rules are in the game, its save names it and its glue, and nothing draws from Math.random, ticked or not',
+    each(({ plain, ticked }, set) => [
       ticked.present > 0,
       ticked.addOns,
       ticked.inManifest !== null,
+      ticked.also,
       ticked.mathRandomCalls,
+      plain.mathRandomCalls,
     ]),
-    SETS.map((set) => [set, [true, ['promotions'], true, 0]]),
+    SETS.map((set) => [
+      set,
+      [
+        true,
+        ['promotions'],
+        true,
+        [
+          civ2(set)
+            ? '@civ-clone/promotions-civ2'
+            : '@civ-clone/promotions-civ1',
+        ],
+        0,
+        0,
+      ],
+    ]),
   ],
   [
     'no worker errors',
@@ -267,12 +294,18 @@ const checks = [
   ],
   [
     'the same seed plays the same game',
-    [again.digest, again.turns, again.ticked.taken],
-    [
-      played[first].ticked.digest,
-      played[first].ticked.turns,
-      played[first].ticked.ticked.taken,
-    ],
+    replayed.map((set) => [
+      set,
+      again[set].digest,
+      again[set].ticked.taken,
+      again[set].ticked.battles,
+    ]),
+    replayed.map((set) => [
+      set,
+      played[set].ticked.digest,
+      played[set].ticked.ticked.taken,
+      played[set].ticked.ticked.battles,
+    ]),
   ],
   [
     'every game where units were defeated in battle gave experience for it',
@@ -363,7 +396,14 @@ const checks = [
     SETS.map((set) => [
       set,
       civ2(set)
-        ? { healed: true, alike: true, healingAtFirst: true, wokenWhole: true }
+        ? {
+            healed: true,
+            alike: true,
+            healingAtFirst: true,
+            restingAsleep: true,
+            noneLost: true,
+            wokenWhole: true,
+          }
         : null,
     ]),
   ],
