@@ -491,23 +491,42 @@ const watch = async (): Promise<void> => {
   //  through the game's own Attack, the barbarians (always at war) tried first. Another Tank attacks while the Warrior
   //  stands, up to five, as battles can be lost against the odds.
   const battle = (player: any): object | string => {
-    // The first empty land tile beside any of the player's cities, and that city.
-    const [city, target] =
+    // An empty land tile beside one of the player's cities, or a tile further out, and a land tile of theirs beside it to
+    //  attack from (the city, where it can): the Medic's units may have taken every tile beside the city.
+    const empty = (tile: any): boolean =>
+        tile.isLand() &&
+        defaultGame.cities.getByTile(tile) === null &&
+        defaultGame.units.getByTile(tile).length === 0,
+      [from, target] =
         defaultGame.cities
           .getByPlayer(player)
-          .map((each: any) => [
-            each,
-            each
-              .tile()
-              .getAdjacent()
-              .find(
-                (tile: any) =>
-                  tile.isLand() &&
-                  defaultGame.cities.getByTile(tile) === null &&
-                  defaultGame.units.getByTile(tile).length === 0
-              ),
-          ])
-          .find(([, tile]: any[]) => tile !== undefined) ?? [],
+          .flatMap((each: any) => {
+            const home = each.tile(),
+              beside = home.getAdjacent();
+
+            return [
+              ...beside.filter(empty).map((tile: any) => [home, tile]),
+              ...beside
+                .filter(
+                  (tile: any) =>
+                    tile.isLand() &&
+                    defaultGame.units
+                      .getByTile(tile)
+                      .every((unit: any) => unit.player() === player)
+                )
+                .flatMap((near: any) =>
+                  near
+                    .getAdjacent()
+                    .filter(
+                      (tile: any) =>
+                        tile !== home && !beside.includes(tile) && empty(tile)
+                    )
+                    .map((tile: any) => [near, tile])
+                ),
+            ];
+          })
+          .at(0) ?? [],
+      city = defaultGame.cities.getByPlayer(player)[0],
       rivals = defaultGame.players
         .entries()
         .filter((other: any) => other !== player)
@@ -543,7 +562,7 @@ const watch = async (): Promise<void> => {
         (attackers.length === 0 || attackers.at(-1).destroyed())
       ) {
         // With no home city, so that no city's Barracks gives it experience before it fights.
-        const attacker = make('Tank', city, player, city.tile(), null),
+        const attacker = make('Tank', city, player, from, null),
           attack = attackOn(attacker);
 
         attackers.push(attacker);
