@@ -6,6 +6,7 @@ import { experienceAdditionalData } from '@civ-clone/base-unit-experience/additi
 import { experienceNumberRules } from './experience';
 import { grantRules } from './grants';
 import { promotions } from './Promotions';
+import { readyRules } from './ready';
 import { registerExperience } from '@civ-clone/base-unit-experience/experienceRules';
 import { registerPromote } from '@civ-clone/base-unit-action-promote/promote';
 import { registerPromotionStrategies } from '@civ-clone/base-strategy-promotion/register';
@@ -27,7 +28,8 @@ export const register = (game: Game): void => {
     ...effectRules(game),
     ...allowedRules(game),
     ...grantRules(game),
-    ...valueRules(game)
+    ...valueRules(game),
+    ...readyRules(game)
   );
 
   // A unit's experience, for its own player (`ui-promotions` keeps it from anyone else).

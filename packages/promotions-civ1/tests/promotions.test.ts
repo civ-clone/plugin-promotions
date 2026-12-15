@@ -10,6 +10,7 @@ import {
 import {
   experienceDependencies,
   experienceOf,
+  gainExperience,
   levelsOwed,
   levelsTakenOf,
 } from '@civ-clone/base-unit-experience/experience';
@@ -37,6 +38,7 @@ import { promotionClassOf } from '@civ-clone/core-unit-promotion/allowed';
 import registerCiv1, { CIV1_DEFEATED_RULE } from '../registerRules';
 import { getRules as civ1Defeated } from '@civ-clone/civ1-unit/Rules/Unit/defeated';
 import registerPromotions from '@civ-clone/promotions/registerRules';
+import { PROMOTION_READY } from '@civ-clone/promotions/ready';
 import { strength } from '@civ-clone/core-unit/strength';
 import unitYields from '@civ-clone/civ1-unit/Rules/Unit/yield';
 
@@ -175,6 +177,26 @@ describe('Promotions with Civilization’s units', (): void => {
     expect(ordered.indexOf('promotions:unit/defeated/experience')).to.equal(
       ordered.indexOf(CIV1_DEFEATED_RULE) - 1
     );
+  });
+
+  it('says when a unit reaches a level it can choose a promotion for, once a level', async (): Promise<void> => {
+    const { game, unit, dependencies } = await setUp(),
+      musketman = unit(Units.Musketman),
+      settlers = unit(Units.Settlers),
+      ready: Unit[] = [];
+
+    game.engine.on(PROMOTION_READY, (readied: Unit) => ready.push(readied));
+
+    gainExperience(musketman, 1, 'event', dependencies);
+    expect(ready).to.deep.equal([]);
+
+    gainExperience(musketman, 1, 'event', dependencies);
+    gainExperience(musketman, 2, 'event', dependencies);
+    gainExperience(settlers, 5, 'event', dependencies);
+    expect(ready).to.deep.equal([musketman]);
+
+    gainExperience(musketman, 1, 'event', dependencies);
+    expect(ready).to.deep.equal([musketman, musketman]);
   });
 
   it('gives a winning attacker 4 × D / A experience, clamped to 1 to 10, and the loser nothing', async (): Promise<void> => {

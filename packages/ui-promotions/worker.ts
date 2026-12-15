@@ -1,0 +1,64 @@
+// Each from its own module: the package's index registers the add-on, which its loading has done already.
+import { BARBARIAN_EXPERIENCE_CAP } from '@civ-clone/promotions/numbers';
+import { PROMOTION_READY } from '@civ-clone/promotions/ready';
+import { promotions } from '@civ-clone/promotions/Promotions';
+import { squaredLevelThreshold } from '@civ-clone/base-unit-experience/numbers';
+import Notification from '@civ-clone/ui-protocol/Notification';
+import PromoteUnit from '@civ-clone/base-unit-action-promote/PromoteUnit';
+import Unit from '@civ-clone/core-unit/Unit';
+import Veteran from '@civ-clone/base-unit-improvement-veteran/UnitImprovements/Veteran';
+import { contribute } from '@civ-clone/ui-worker-client/contributions';
+
+// The turn each player was last told a unit of theirs has a promotion to choose: once a turn is enough, however many.
+const told = new WeakMap<object, number>();
+
+// Promotions' worker part, in a game that has the add-on:
+//  - a unit's experience (`experience`, base-unit-experience's) is its own player's: no one else is sent it;
+//  - each promotion has a page in the Civilopedia, saying what it does, as does experience, under the Promote order,
+//    and the Veteran it takes the place of;
+//  - a player is told, once a turn, when a unit of theirs reaches a level it can choose a promotion for.
+contribute('@civ-clone/ui-promotions', {
+  ownerOnly: { Unit: ['experience'] },
+  // The add-on's levels are Civilization IV's, the same for every unit (`experienceNumberRules`).
+  civilopedia: () => {
+    const levels = [1, 2, 3, 4, 5].map(squaredLevelThreshold);
+
+    return [
+      {
+        Item: PromoteUnit,
+        kind: 'concept',
+        links: [Veteran, ...promotions],
+        values: {
+          levels: levels.join(', '),
+          barbarians: BARBARIAN_EXPERIENCE_CAP,
+        },
+      },
+      { Item: Veteran, kind: 'concept', links: [PromoteUnit] },
+      ...promotions.map((Promotion) => ({
+        Item: Promotion,
+        kind: 'promotion',
+        links: [PromoteUnit],
+      })),
+    ];
+  },
+  notifications: [
+    [
+      PROMOTION_READY,
+      (ctx, unit: Unit) => {
+        if (!ctx.view.owns(unit.player())) {
+          return null;
+        }
+
+        const turn = ctx.turn.value();
+
+        if (told.get(ctx) === turn) {
+          return null;
+        }
+
+        told.set(ctx, turn);
+
+        return new Notification('Promotions.ready', { unit }, true);
+      },
+    ],
+  ],
+});
