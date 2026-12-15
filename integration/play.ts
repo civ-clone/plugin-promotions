@@ -25,6 +25,7 @@ const [scenario, file] = process.argv.slice(2) as [string, string],
   TURNS = Number(process.env.PROMOTIONS_TURNS ?? 100),
   SET = process.env.PROMOTIONS_SET ?? pluginSets.default,
   FORCE_TURN = Number(process.env.PROMOTIONS_FORCE_TURN ?? 10),
+  SEATS = Number(process.env.PROMOTIONS_SEATS ?? 7),
   // How many turns the pair of damaged units is watched for once it's made.
   HEAL_TURNS = 15;
 
@@ -68,6 +69,8 @@ const ticked = {
   healMaximum: 0,
   // The units a Heal order was given to by the computer players, over the game.
   healOrders: 0,
+  // Units defeated in battle over the game.
+  battles: 0,
   // Medic and the Heal order offered in the game at all.
   medicOffered: null as null | boolean,
 };
@@ -219,10 +222,13 @@ const helpers = async () => {
 };
 
 // Every live unit's promotions and experience, for a digest: what a save keeps of them.
-const unitRows = async (): Promise<unknown[]> => {
-  const { experience, promotions, deps, promotionDeps } = await helpers();
-
-  return live()
+const rowsWith = ({
+  experience,
+  promotions,
+  deps,
+  promotionDeps,
+}: Awaited<ReturnType<typeof helpers>>): unknown[] =>
+  live()
     .map((unit: any) => [
       unit.id(),
       typeNameOf(unit.constructor),
@@ -237,7 +243,6 @@ const unitRows = async (): Promise<unknown[]> => {
         .sort(),
     ])
     .sort((a: any, b: any) => String(a[0]).localeCompare(String(b[0])));
-};
 
 // Watches what the add-on does, once it is in the game.
 const watch = async (): Promise<void> => {
@@ -310,6 +315,10 @@ const watch = async (): Promise<void> => {
 
   everyTurn.push(check);
 
+  engine.on('unit:defeated', (): void => {
+    ticked.battles++;
+  });
+
   engine.on('unit:upgraded', (...args: any[]): void => {
     const [unit] = args,
       cause = args[3],
@@ -358,6 +367,11 @@ const watch = async (): Promise<void> => {
       'promotions-integration:unit/promotion-taken/count',
       new Effect((unit: any, promotion: any): void => {
         const name = typeNameOf(promotion.constructor);
+
+        // What the harness chose for the units it made isn't the computer players' choice.
+        if (forcedUnits.has(unit)) {
+          return;
+        }
 
         ticked.taken[name] = (ticked.taken[name] ?? 0) + 1;
         ticked.takenByPlayer[playerOf(unit)] =
@@ -657,7 +671,11 @@ new Game(
       // Even, as a staggered isometric world (the Civ2 sets') must be to wrap north to south.
       height: 26,
       difficulty: 'Chieftain',
-      seats: [{ kind: 'human' }, { kind: 'computer' }, { kind: 'computer' }],
+      // Crowded, so that the players meet and fight within the game.
+      seats: [
+        { kind: 'human' },
+        ...Array.from({ length: SEATS - 1 }, () => ({ kind: 'computer' })),
+      ],
     }).forEach(([option, value]) =>
       receivers.get('setOption')!({ name: option, value })
     );
@@ -670,26 +688,7 @@ new Game(
 
       writeFileSync(file, JSON.stringify(written));
 
-      const units =
-        h === null
-          ? null
-          : live()
-              .map((unit: any) => [
-                unit.id(),
-                typeNameOf(unit.constructor),
-                unit.tile().x(),
-                unit.tile().y(),
-                unit.damage(),
-                h.experience.experienceOf(unit, h.deps),
-                h.experience.levelsTakenOf(unit, h.deps),
-                h.promotions
-                  .promotionsOf(unit, h.promotionDeps)
-                  .map((promotion: any) => typeNameOf(promotion.constructor))
-                  .sort(),
-              ])
-              .sort((a: any, b: any) =>
-                String(a[0]).localeCompare(String(b[0]))
-              );
+      const units = h === null ? null : rowsWith(h);
 
       report({
         seed: SEED,
@@ -711,6 +710,7 @@ new Game(
         ticked: scenario === 'ticked' ? ticked : null,
         unticked: scenario === 'plain' ? unticked : null,
         digest: units === null ? null : digestOf(units),
+        rows: process.env.PROMOTIONS_ROWS ? units : undefined,
         unitCount: units?.length ?? null,
         addOns: written.addOns ?? null,
         also: written.also ?? null,
@@ -735,6 +735,17 @@ new Game(
     );
   }
 
+  // Every unit as the loaded game's first turn starts, which is where the save was made: before anything is played.
+  let rowsAtLoad: unknown[] | null = null;
+
+  const h = await helpers();
+
+  everyTurn.unshift((): void => {
+    if (rowsAtLoad === null && present() > 0) {
+      rowsAtLoad = rowsWith(h);
+    }
+  });
+
   const read = JSON.parse(readFileSync(file, 'utf8'));
 
   receivers.get('load')!({ data: JSON.stringify(read) });
@@ -749,15 +760,14 @@ new Game(
     return;
   }
 
-  const hasAddOn = present() > 0,
-    atLoad = hasAddOn ? digestOf(await unitRows()) : null,
-    turnsAtLoad = turns;
+  const turnsAtLoad = turns;
 
   stopAt(turnsAtLoad + 5, (): void =>
     report({
       failure,
       present: present(),
-      digestAtLoad: atLoad,
+      digestAtLoad: rowsAtLoad === null ? null : digestOf(rowsAtLoad),
+      rows: process.env.PROMOTIONS_ROWS ? rowsAtLoad : undefined,
       turnsPlayed: turns - turnsAtLoad,
       workerErrors: workerErrors(),
     })
