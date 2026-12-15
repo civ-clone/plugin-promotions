@@ -86,7 +86,7 @@ const effectRules = (game) => {
             share: numbers_1.TERRAIN_SHARE,
             side: 'attack',
             when: (unit, other) => isOn(other.tile(), exports.openGround),
-            describe: { onto: exports.openGround },
+            describe: { attackingOnto: exports.openGround },
         }, dependencies)),
         ...[Promotions_1.GarrisonIPromotion, Promotions_1.GarrisonIIPromotion].map((PromotionType, index) => (0, effects_1.promotionStrength)({
             id: id(`garrison-${index + 1}`),
@@ -94,7 +94,7 @@ const effectRules = (game) => {
             share: numbers_1.GARRISON_SHARE,
             side: 'defence',
             when: (unit) => inCity(unit),
-            describe: { in: 'city' },
+            describe: { inCity: true },
         }, dependencies)),
         ...[Promotions_1.CityAssaultIPromotion, Promotions_1.CityAssaultIIPromotion].map((PromotionType, index) => (0, effects_1.promotionStrength)({
             id: id(`city-assault-${index + 1}`),
@@ -102,7 +102,7 @@ const effectRules = (game) => {
             share: numbers_1.CITY_ASSAULT_SHARE,
             side: 'attack',
             when: (unit, other) => inCity(other),
-            describe: { against: 'city' },
+            describe: { attackingCity: true },
         }, dependencies)),
         (0, effects_1.promotionStrength)({
             id: id('pike-line'),

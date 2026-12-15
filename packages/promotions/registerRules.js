@@ -8,6 +8,7 @@ const additionalData_1 = require("@civ-clone/base-unit-experience/additionalData
 const experience_1 = require("./experience");
 const grants_1 = require("./grants");
 const Promotions_1 = require("./Promotions");
+const ready_1 = require("./ready");
 const experienceRules_1 = require("@civ-clone/base-unit-experience/experienceRules");
 const promote_1 = require("@civ-clone/base-unit-action-promote/promote");
 const register_1 = require("@civ-clone/base-strategy-promotion/register");
@@ -21,7 +22,7 @@ const values_1 = require("./values");
 const register = (game) => {
     game.availableUnitImprovements.register(...Promotions_1.promotions);
     (0, experienceRules_1.registerExperience)(game, { prefix: 'promotions' });
-    game.rules.register(...(0, experience_1.experienceNumberRules)(), ...(0, effects_1.effectRules)(game), ...(0, allowed_1.allowedRules)(game), ...(0, grants_1.grantRules)(game), ...(0, values_1.valueRules)(game));
+    game.rules.register(...(0, experience_1.experienceNumberRules)(), ...(0, effects_1.effectRules)(game), ...(0, allowed_1.allowedRules)(game), ...(0, grants_1.grantRules)(game), ...(0, values_1.valueRules)(game), ...(0, ready_1.readyRules)(game));
     // A unit's experience, for its own player (`ui-promotions` keeps it from anyone else).
     game.additionalData.register(...(0, additionalData_1.experienceAdditionalData)(game));
     (0, promote_1.registerPromote)(game, { prefix: 'promotions' });

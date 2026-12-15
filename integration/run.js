@@ -288,6 +288,11 @@ const checks = [
     ]),
   ],
   [
+    'the game names its UI package, for the page to start',
+    each(({ ticked }) => ticked.uiPackages),
+    SETS.map((set) => [set, ['@civ-clone/ui-promotions']]),
+  ],
+  [
     'no worker errors',
     each(({ plain, ticked }) => [plain.workerErrors, ticked.workerErrors]),
     SETS.map((set) => [set, [[], []]]),

@@ -185,7 +185,7 @@ export const effectRules = (game: EffectGame): Rule[] => {
             side: 'attack',
             when: (unit: Unit, other: Unit): boolean =>
               isOn(other.tile(), openGround),
-            describe: { onto: openGround },
+            describe: { attackingOnto: openGround },
           },
           dependencies
         )
@@ -199,7 +199,7 @@ export const effectRules = (game: EffectGame): Rule[] => {
             share: GARRISON_SHARE,
             side: 'defence',
             when: (unit: Unit): boolean => inCity(unit),
-            describe: { in: 'city' },
+            describe: { inCity: true },
           },
           dependencies
         )
@@ -213,7 +213,7 @@ export const effectRules = (game: EffectGame): Rule[] => {
             share: CITY_ASSAULT_SHARE,
             side: 'attack',
             when: (unit: Unit, other: Unit): boolean => inCity(other),
-            describe: { against: 'city' },
+            describe: { attackingCity: true },
           },
           dependencies
         )
