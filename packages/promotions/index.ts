@@ -7,5 +7,6 @@ export * from './grants';
 export * from './heal';
 export * from './numbers';
 export * from './ready';
+export * from './taken';
 export * from './values';
 export * from './registerRules';

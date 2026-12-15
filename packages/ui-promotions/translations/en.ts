@@ -107,3 +107,16 @@ i18next.addResources('en', 'notification', {
   'Promotions.ready.body':
     'Our $t({{unit._}}.name, { "defaultValue": "{{unit._}}", "ns": "unit" }) has earned a promotion. Choose it with the Promote order.',
 });
+
+// Each promotion's name where the renderer names a unit's improvements, `Improvement.<class>.name` in `unit`: the active
+//  unit's card and the stack window say a lone promotion by it ("Spearman (Combat I)").
+i18next.addResources(
+  'en',
+  'unit',
+  Object.fromEntries(
+    Object.entries(names).map(([promotion, [name]]) => [
+      `Improvement.${promotion}.name`,
+      name,
+    ])
+  )
+);

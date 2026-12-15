@@ -14,10 +14,12 @@ it isn't ticked in plays as it always has.
 - **`@civ-clone/promotions-civ1`** and **`@civ-clone/promotions-civ2`**: what the add-on needs of each game, loaded only
   with that game's units: the class of each unit type, where battle experience comes among its rules, and, for Civ2,
   its healing, its own chance of a veteran after a win, and Sun Tzu's War Academy.
-- **`@civ-clone/ui-promotions`**: its part of the renderer: the Promote order on V and its window, a unit's experience
-  and its promotions' icons in its details, a chevron on the map over a unit of yours with a promotion to choose, the
-  notice that it has one, and the Civilopedia's pages. A unit's experience is sent only to its own player. The icons and
-  the chevron are drawn in code.
+- **`@civ-clone/ui-promotions`**: its part of the renderer: the Promote order on V and its window (what each promotion
+  does as icons, the words in their tooltips; it opens again while a level is still owed), a unit's experience and its
+  promotions' icons in its details, a chevron on the map over a unit of yours with a promotion to choose, the notice
+  that it has one, and the Civilopedia's pages, under their own heading after the units'. A unit's experience is sent
+  only to its own player; its promotions, Veteran among them, to everyone who sees it. The icons and the chevron are
+  drawn in code. It needs the renderer's seams from civ-clone/web-renderer#2079, #2080, #2081 and #2082.
 
 ## Veteran
 

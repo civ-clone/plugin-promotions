@@ -1,6 +1,9 @@
 import ChoiceWindow, {
+  ChoiceIcon,
   ChoiceRow,
 } from '@civ-clone/ui-component-choice-window/ChoiceWindow';
+import { GlyphName, glyph } from '@civ-clone/ui-platform/lib/glyphs';
+import civilopediaKinds from '@civ-clone/ui-reports/components/lib/civilopediaKinds';
 import {
   drawChevron,
   drawIcon,
@@ -57,17 +60,79 @@ const packs = ['civ1-pixelart', 'hex-pixelart', 'iso-pixelart', 'civ1'];
 const promoteKey = (): string | null =>
   ['v', 'V', 'j'].find((key) => keyTaken(key, 'unit order') === null) ?? null;
 
+// What each promotion's figure on its row shows: the stats it changes, as the unit's card draws them.
+const effectGlyphs: { [promotion: string]: GlyphName[] } = {
+  CombatIPromotion: ['stat-attack', 'stat-defence'],
+  CombatIIPromotion: ['stat-attack', 'stat-defence'],
+  CombatIIIPromotion: ['stat-attack', 'stat-defence'],
+  RoughGroundIPromotion: ['stat-defence'],
+  RoughGroundIIPromotion: ['stat-defence'],
+  OpenGroundIPromotion: ['stat-attack'],
+  OpenGroundIIPromotion: ['stat-attack'],
+  GarrisonIPromotion: ['stat-defence'],
+  GarrisonIIPromotion: ['stat-defence'],
+  CityAssaultIPromotion: ['stat-attack'],
+  CityAssaultIIPromotion: ['stat-attack'],
+  PikeLinePromotion: ['stat-defence'],
+  MobilityPromotion: ['stat-moves'],
+  SentryPromotion: ['stat-visibility'],
+  BroadsidePromotion: ['stat-attack'],
+  AcePromotion: ['stat-attack'],
+  MedicPromotion: ['stat-hit-points'],
+};
+
 /**
- * The Promote order's window: the promotions on offer, each with its icon and what it does, and the one chosen sent with
- *  the order. Closing it leaves the unit as it was, to choose later.
+ * What a promotion does, as its row's icons: the stats it changes and by how much ("+10%"), with what it does in words
+ *  (`Promotions.effect.<promotion>`) as their tooltip, for a screen reader, and beside them while the row is chosen.
  */
-export const promotePrompt = ({
-  action,
-  perform,
-}: UnitActionPromptContext): void => {
-  const targets = (action.targets ?? []).filter(
-    (target): target is string => typeof target === 'string'
-  );
+export const effectIcons = (promotion: string): ChoiceIcon[] => {
+  const words = t(`Promotions.effect.${promotion}`, {
+      defaultValue: '',
+      ...effectValues[promotion],
+    }),
+    { percent, count } = effectValues[promotion] ?? {},
+    figure =
+      percent !== undefined
+        ? `+${percent}%`
+        : count !== undefined
+        ? `+${count}`
+        : '';
+
+  if (words === '') {
+    return [];
+  }
+
+  return [
+    {
+      icon: () => {
+        const icon = document.createElement('span');
+
+        icon.className = 'promotions-effect';
+        icon.innerHTML = (effectGlyphs[promotion] ?? []).map(glyph).join('');
+        icon.append(figure);
+
+        return icon;
+      },
+      label: words,
+    },
+  ];
+};
+
+/**
+ * The Promote order's window: the promotions on offer, each with its icon and what it does in icons, and the one
+ *  chosen sent with the order. Closing it leaves the unit as it was, to choose later. Once the choice is answered, it
+ *  opens again while the unit is still owed a level with something on offer (a second level earned at once), from what
+ *  it's offered now, which never has the promotion just taken.
+ */
+export const promotePrompt = (
+  context: UnitActionPromptContext,
+  taken: string | null = null
+): void => {
+  const { action, perform } = context,
+    targets = (action.targets ?? []).filter(
+      (target): target is string =>
+        typeof target === 'string' && target !== taken
+    );
 
   if (targets.length === 0) {
     return;
@@ -77,11 +142,7 @@ export const promotePrompt = ({
     value: promotion,
     label: promotionName(promotion),
     sprite: () => (icons[promotion] === undefined ? null : drawIcon(promotion)),
-    meta:
-      t(`Promotions.effect.${promotion}`, {
-        defaultValue: '',
-        ...effectValues[promotion],
-      }) || null,
+    icons: effectIcons(promotion),
     primary: t('Promotions.choose', { promotion: promotionName(promotion) }),
   }));
 
@@ -90,8 +151,22 @@ export const promotePrompt = ({
     rows,
     // Without its `targets`, which would have the renderer ask again for a target from them (`chooseTarget`): the
     //  worker checks the choice against what it offers, whatever the page sends.
-    (choice: string): void =>
-      perform({ ...action, choice, targets: [] } as typeof action),
+    (choice: string): void => {
+      Promise.resolve(
+        perform({ ...action, choice, targets: [] } as typeof action)
+      ).then((actions) => {
+        const again = (actions ?? []).find(
+          (offered) => offered._ === 'PromoteUnit'
+        );
+
+        if (again !== undefined) {
+          promotePrompt(
+            { ...context, action: again, actionsOnTile: actions! },
+            choice
+          );
+        }
+      });
+    },
     { autoChooseSingle: false, canClose: true, classes: ['promotions'] }
   );
 };
@@ -112,7 +187,14 @@ export default (scope: GameScope): void => {
     scope.register(unitActionKeys, 'PromoteUnit', { key });
   }
 
-  scope.register(unitActionPrompts, 'PromoteUnit', { prompt: promotePrompt });
+  scope.register(unitActionPrompts, 'PromoteUnit', {
+    prompt: (context) => promotePrompt(context),
+  });
+  // Promotions' pages in the Civilopedia, under their own heading after the units'.
+  scope.register(civilopediaKinds, 'promotion', {
+    order: 55,
+    name: promotionName,
+  });
   scope.register(orderMarks, 'promote', {
     ...promoteMark,
     drawn: { version: 'promotions-1', draw: drawChevron },

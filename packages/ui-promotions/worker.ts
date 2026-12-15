@@ -1,6 +1,7 @@
 // Each from its own module: the package's index registers the add-on, which its loading has done already.
 import { BARBARIAN_EXPERIENCE_CAP } from '@civ-clone/promotions/numbers';
 import { PROMOTION_READY } from '@civ-clone/promotions/ready';
+import { PROMOTION_TAKEN } from '@civ-clone/promotions/taken';
 import Promotion from '@civ-clone/core-unit-promotion/Promotion';
 import { promotions } from '@civ-clone/promotions/Promotions';
 import Game from '@civ-clone/core-game/Game';
@@ -40,9 +41,18 @@ const told = new WeakMap<object, number>();
 //  - a unit's experience (`experience`, base-unit-experience's) is its own player's: no one else is sent it;
 //  - each promotion has a page in the Civilopedia, saying what it does, as does experience, under the Promote order,
 //    and the Veteran it takes the place of;
-//  - a player is told, once a turn, when a unit of theirs reaches a level it can choose a promotion for.
+//  - a player is told, once a turn, when a unit of theirs reaches a level it can choose a promotion for;
+//  - a unit's promotions, Veteran among them, are seen by everyone who sees the unit (only in a game with the add-on:
+//    without it, no one else is sent a unit's Veteran, as before), and sent again as one is taken where it stands.
 contribute('@civ-clone/ui-promotions', {
   ownerOnly: { Unit: ['experience', 'promotable'] },
+  foreign: {
+    Unit: {
+      improvements: (improvement) => improvement instanceof Promotion,
+      // And as a battle's winner is made a veteran (Civ2's `unit:promoted`), where it may stand still after.
+      changedBy: [PROMOTION_TAKEN, 'unit:promoted'],
+    },
+  },
   // The add-on's levels are Civilization IV's, the same for every unit (`experienceNumberRules`).
   civilopedia: (game: Game) => {
     const linked = linksIn(game),

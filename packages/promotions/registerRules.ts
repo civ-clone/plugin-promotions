@@ -8,6 +8,7 @@ import { grantRules } from './grants';
 import { promotableAdditionalData } from './promotable';
 import { promotions } from './Promotions';
 import { readyRules } from './ready';
+import { takenRules } from './taken';
 import { registerExperience } from '@civ-clone/base-unit-experience/experienceRules';
 import { registerPromote } from '@civ-clone/base-unit-action-promote/promote';
 import { registerPromotionStrategies } from '@civ-clone/base-strategy-promotion/register';
@@ -30,7 +31,8 @@ export const register = (game: Game): void => {
     ...allowedRules(game),
     ...grantRules(game),
     ...valueRules(game),
-    ...readyRules(game)
+    ...readyRules(game),
+    ...takenRules(game)
   );
 
   // A unit's experience, and whether it has a promotion to choose, for its own player (`ui-promotions` keeps them from
