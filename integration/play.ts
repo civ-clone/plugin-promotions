@@ -46,8 +46,9 @@ const live = (): any[] =>
 
 // What's to be checked in a game with the add-on, filled in by `watch`.
 const ticked = {
-  // Experience gained, by cause.
+  // Experience gained, by cause: by the game's own units, and by those the harness makes.
   xpByCause: {} as { [cause: string]: number },
+  forcedXpByCause: {} as { [cause: string]: number },
   // Promotions taken, by promotion, and how many by each player.
   taken: {} as { [promotion: string]: number },
   takenByPlayer: {} as { [player: string]: number },
@@ -356,8 +357,11 @@ const watch = async (): Promise<void> => {
 
   everyTurn.push(check);
 
-  engine.on('unit:defeated', (): void => {
-    ticked.battles++;
+  // The game's own battles: not those the harness makes (`battle`), which are checked on their own.
+  engine.on('unit:defeated', (unit: any, by: any): void => {
+    if (!forcedUnits.has(unit) && !forcedUnits.has(by)) {
+      ticked.battles++;
+    }
   });
 
   engine.on('unit:upgraded', (...args: any[]): void => {
@@ -401,7 +405,12 @@ const watch = async (): Promise<void> => {
     new ExperienceGained(
       'promotions-integration:unit/experience-gained/count',
       new Effect((unit: any, amount: number, cause: string): void => {
-        ticked.xpByCause[cause] = (ticked.xpByCause[cause] ?? 0) + amount;
+        // The units the harness makes apart, so the game's own experience is what's counted.
+        const counted = forcedUnits.has(unit)
+          ? ticked.forcedXpByCause
+          : ticked.xpByCause;
+
+        counted[cause] = (counted[cause] ?? 0) + amount;
       })
     ),
     new PromotionTaken(
@@ -478,19 +487,27 @@ const watch = async (): Promise<void> => {
     pairFrom = 0,
     pairPlayer: any = null;
 
-  // A battle the harness makes, as a short game may see none: Armor from the city against a rival's Warrior beside it,
-  //  through the game's own Attack, the barbarians (always at war) tried first. Another Armor attacks while the
-  //  Warrior stands, up to five, as battles can be lost against the odds.
-  const battle = (city: any, player: any): object | string => {
-    const target = city
-        .tile()
-        .getAdjacent()
-        .find(
-          (tile: any) =>
-            tile.isLand() &&
-            defaultGame.cities.getByTile(tile) === null &&
-            defaultGame.units.getByTile(tile).length === 0
-        ),
+  // A battle the harness makes, as a short game may see none: a Tank from a city against a rival's Warrior beside it,
+  //  through the game's own Attack, the barbarians (always at war) tried first. Another Tank attacks while the Warrior
+  //  stands, up to five, as battles can be lost against the odds.
+  const battle = (player: any): object | string => {
+    // The first empty land tile beside any of the player's cities, and that city.
+    const [city, target] =
+        defaultGame.cities
+          .getByPlayer(player)
+          .map((each: any) => [
+            each,
+            each
+              .tile()
+              .getAdjacent()
+              .find(
+                (tile: any) =>
+                  tile.isLand() &&
+                  defaultGame.cities.getByTile(tile) === null &&
+                  defaultGame.units.getByTile(tile).length === 0
+              ),
+          ])
+          .find(([, tile]: any[]) => tile !== undefined) ?? [],
       rivals = defaultGame.players
         .entries()
         .filter((other: any) => other !== player)
@@ -517,6 +534,7 @@ const watch = async (): Promise<void> => {
         attackers: any[] = [],
         xpBefore = new Map<any, number>();
 
+      forcedUnits.add(defender);
       defaultGame.units.register(defender);
 
       while (
@@ -525,7 +543,7 @@ const watch = async (): Promise<void> => {
         (attackers.length === 0 || attackers.at(-1).destroyed())
       ) {
         // With no home city, so that no city's Barracks gives it experience before it fights.
-        const attacker = make('Armor', city, player, city.tile(), null),
+        const attacker = make('Tank', city, player, city.tile(), null),
           attack = attackOn(attacker);
 
         attackers.push(attacker);
@@ -549,8 +567,8 @@ const watch = async (): Promise<void> => {
         };
       }
 
-      // Attack wasn't offered against this rival (at peace, say), or five Armor lost: what's left of the Warrior and
-      //  the Armor is taken out of the game, and the next rival tried.
+      // Attack wasn't offered against this rival (at peace, say), or five Tanks lost: what's left of the Warrior and
+      //  the Tanks are taken out of the game, and the next rival tried.
       [defender, ...attackers]
         .filter((unit) => !unit.destroyed())
         .forEach((unit) => defaultGame.units.unregister(unit));
@@ -676,7 +694,7 @@ const watch = async (): Promise<void> => {
 
     // A unit owed a level, left to its player, whose seat the computer plays (every seat here is automated): it chooses
     //  its promotion.
-    pupil = make('Musketman', city, player);
+    pupil = make('Musketman', city, player, city.tile(), null);
     forcedUnits.delete(pupil);
     experience.gainExperience(pupil, 2, 'event', deps);
 
@@ -722,9 +740,6 @@ const watch = async (): Promise<void> => {
 
     // Two damaged units of the same kind side by side in the city, one ordered to heal and one asleep: they heal
     //  alike, and the one healing is woken once it's whole.
-    // Before the Medic's units take the empty tiles beside the city.
-    forged.battle = battle(city, player);
-
     if (hasHitPoints(defaultGame as never)) {
       const healing = make('Musketman', city, player),
         resting = make('Musketman', city, player),
@@ -782,7 +797,7 @@ const watch = async (): Promise<void> => {
       }
 
       // A damaged unit of the computer player's own in its city: it rests there to heal, and is ordered to.
-      patient = make('Musketman', city, player);
+      patient = make('Musketman', city, player, city.tile(), null);
       forcedUnits.delete(patient);
       patient.setDamage(maximum - Math.ceil(maximum / 3));
 
@@ -794,6 +809,13 @@ const watch = async (): Promise<void> => {
         healing.busy() instanceof healingBusy,
         false,
       ]);
+    }
+
+    // Last, so that whatever goes wrong in it, the rest is set up: a failure is reported with why.
+    try {
+      forged.battle = battle(player);
+    } catch (error) {
+      forged.battle = (error as Error).stack ?? String(error);
     }
   };
 

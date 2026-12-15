@@ -146,7 +146,7 @@ const typeErrors = (() => {
   const directory = path.dirname(driver);
 
   fs.writeFileSync(
-    path.join(directory, 'tsconfig.json'),
+    path.join(directory, 'tsconfig.typecheck.json'),
     JSON.stringify({
       compilerOptions: {
         baseUrl: webRenderer,
@@ -172,7 +172,7 @@ const typeErrors = (() => {
       [
         require.resolve('typescript/bin/tsc', { paths: [webRenderer] }),
         '-p',
-        'tsconfig.json',
+        'tsconfig.typecheck.json',
       ],
       { cwd: directory, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
     );
@@ -409,7 +409,7 @@ const checks = [
     SETS.map((set) => [set, true]),
   ],
   [
-    'in every set, a computer player chooses a promotion for a unit owed a level',
+    'in every set, a unit owed a level is promoted by the computer player that plays its seat',
     each(({ ticked }) => {
       const forced = all(ticked).forced;
 
@@ -434,7 +434,7 @@ const checks = [
     SETS.map((set) => [set, [true, 1, false, true]]),
   ],
   [
-    'where units have hit points, a computer player orders a damaged unit resting in its city to Heal',
+    'where units have hit points, the computer player that plays a seat orders a damaged unit resting in its city to Heal',
     each(({ ticked }, set) =>
       civ2(set) ? all(ticked).forced?.patientHealing ?? false : null
     ),

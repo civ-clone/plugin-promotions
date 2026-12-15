@@ -37,7 +37,7 @@ export const register = (game: Game): void => {
 
   registerPromote(game, { prefix: 'promotions' });
   // The computer players' choosing. They order a damaged unit to heal themselves, where they rest it (simple-ai-client's
-  //  `retreatToHeal`), so base-strategy-promotion's approximation of that (`HealUnits`) isn't wanted: it would only hold
+  //  `retreatToHeal`, from civ-clone/simple-ai-client#117), so base-strategy-promotion's approximation of that (`HealUnits`) isn't wanted: it would only hold
   //  units the computer player leaves free on purpose, a ferry or a Caravan resting in port.
   registerPromotionStrategies(game, { heal: false });
 };
