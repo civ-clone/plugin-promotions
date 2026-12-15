@@ -8,16 +8,26 @@ export declare const roughGround: (typeof Terrain)[];
 /** Open ground: where Open ground's attack applies. */
 export declare const openGround: (typeof Terrain)[];
 /** What the effects read of a game. */
-export type EffectGame = Pick<Game, 'cities' | 'rules' | 'unitImprovements' | 'units'>;
+export type EffectGame = Pick<
+  Game,
+  'cities' | 'rules' | 'unitImprovements' | 'units'
+>;
 /**
  * A unit `Yield` rule: a unit with `Promotion` sees `sight` tiles further. Described as `{ type: 'unit_visibility',
  *  subject: Promotion, value: sight }`.
  */
-export declare const promotionSight: ({ id, Promotion: PromotionType, sight, }: {
+export declare const promotionSight: (
+  {
+    id,
+    Promotion: PromotionType,
+    sight,
+  }: {
     id: string;
     Promotion: typeof Promotion;
     sight: number;
-}, game: Pick<Game, "unitImprovements">) => UnitYield;
+  },
+  game: Pick<Game, 'unitImprovements'>
+) => UnitYield;
 /**
  * What each of the add-on's promotions does, as rules built by core-unit-promotion's builders, each with a
  *  `Description` for the Civilopedia. Medic's rule (`PromotionHealing`) only matters in a game whose healing asks it;

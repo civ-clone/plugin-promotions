@@ -6,8 +6,19 @@ import Unit from '@civ-clone/core-unit/Unit';
  *  A type with none takes no promotion and gains no experience (a Settlers, a Diplomat, a Caravan, a transport, a
  *  missile).
  */
-export declare const FOOT_DEFENDER = "foot-defender", FOOT_ATTACKER = "foot-attacker", MOUNTED = "mounted", SIEGE = "siege", SHIP = "ship", AIRCRAFT = "aircraft";
-export type PromotionClassName = typeof FOOT_DEFENDER | typeof FOOT_ATTACKER | typeof MOUNTED | typeof SIEGE | typeof SHIP | typeof AIRCRAFT;
+export declare const FOOT_DEFENDER = 'foot-defender',
+  FOOT_ATTACKER = 'foot-attacker',
+  MOUNTED = 'mounted',
+  SIEGE = 'siege',
+  SHIP = 'ship',
+  AIRCRAFT = 'aircraft';
+export type PromotionClassName =
+  | typeof FOOT_DEFENDER
+  | typeof FOOT_ATTACKER
+  | typeof MOUNTED
+  | typeof SIEGE
+  | typeof SHIP
+  | typeof AIRCRAFT;
 /** Every class, in the order the Civilopedia lists them. */
 export declare const promotionClasses: readonly PromotionClassName[];
 /** Foot units, defenders and attackers. */
@@ -18,4 +29,7 @@ export type ClassTable = ReadonlyMap<typeof Unit, PromotionClassName>;
  * A `PromotionClass` rule answering from `table` for the types it names, and nothing for any other, so another rule
  *  (or none) decides those.
  */
-export declare const classTableRule: (id: string, table: ClassTable) => PromotionClass;
+export declare const classTableRule: (
+  id: string,
+  table: ClassTable
+) => PromotionClass;

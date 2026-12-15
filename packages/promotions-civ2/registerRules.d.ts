@@ -1,10 +1,13 @@
 import Game from '@civ-clone/core-game/Game';
 /** civ2-unit's rule that destroys a battle's loser. */
-export declare const CIV2_DEFEATED_RULE = "civ2-unit:unit/defeated/emit-and-destroy";
+export declare const CIV2_DEFEATED_RULE =
+  'civ2-unit:unit/defeated/emit-and-destroy';
 /** civ2-unit's rule that heals units as each turn starts. */
-export declare const CIV2_HEALING_RULE = "civ2-unit:player/turn-start/heal-units";
+export declare const CIV2_HEALING_RULE =
+  'civ2-unit:player/turn-start/heal-units';
 /** civ2-wonder's rule that makes every battle won by Sun Tzu's War Academy's owner a veteran's. */
-export declare const SUN_TZU_RULE = "civ2-wonder:unit/promotion-chance/sun-tzus-war-academy";
+export declare const SUN_TZU_RULE =
+  'civ2-wonder:unit/promotion-chance/sun-tzus-war-academy';
 /** How much more experience a battle gives the units of Sun Tzu's War Academy's owner, in percent: double. */
 export declare const SUN_TZU_EXPERIENCE_PERCENT = 100;
 /**
