@@ -3,7 +3,7 @@ import i18next from 'i18next';
 i18next.addResources('en', 'addon', {
   'promotions.name': 'Promotions',
   'promotions.description':
-    'Units earn experience in battle and, at each level, choose a promotion: Combat, Garrison, Rough ground and more. Barracks and the like give experience instead of veterans. Where units heal, they can be ordered to, and a Medic heals the units beside it faster.',
+    'Units earn experience in battle and, at each level, choose a promotion: Combat, Garrison, Rough ground and more. Barracks and the like give experience instead of veterans. Where units heal, they can be ordered to, and a Medic heals the units on its tile faster.',
 });
 
 i18next.addResources('en', 'unit', {
@@ -64,6 +64,8 @@ i18next.addResources('en', 'default', {
     'Sees {{count}} tile further',
   'Civilopedia.effect.promotion.unit_visibility_other':
     'Sees {{count}} tiles further',
+  // Said in the wording above, so not again as the renderer's own clause.
+  'Civilopedia.effect.clause.against_promotion_strength': '',
   'Civilopedia.section.promotion': 'Promotions',
   'Civilopedia.kind.promotion': 'Promotion',
   'Civilopedia.name.PromoteUnit': 'Experience',

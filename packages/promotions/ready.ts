@@ -14,8 +14,8 @@ import { offeredPromotions } from '@civ-clone/base-unit-action-promote/promote';
 export const PROMOTION_READY = 'promotions:promotion-ready';
 
 /**
- * Whether the experience `amount` just took `unit` past the threshold of the highest level it has reached: once for each
- *  level reached, however much more it then earns before choosing.
+ * Whether the experience `amount` just took `unit` past the threshold of the highest level it has reached: so once as
+ *  it reaches a level (once for a gain that crosses two), however much more it then earns before choosing.
  */
 export const reachedLevel = (
   unit: Unit,
@@ -41,7 +41,7 @@ export const readyRules = (game: Game): ExperienceGained[] => [
     new Effect((unit: Unit, amount: number): void => {
       if (
         reachedLevel(unit, amount, game) &&
-        offeredPromotions(unit, game as never).length > 0
+        offeredPromotions(unit, game).length > 0
       ) {
         game.engine.emit(PROMOTION_READY, unit);
       }

@@ -11,8 +11,8 @@ const promote_1 = require("@civ-clone/base-unit-action-promote/promote");
 /** The engine event raised when a unit's experience reaches a level it can choose a promotion for. */
 exports.PROMOTION_READY = 'promotions:promotion-ready';
 /**
- * Whether the experience `amount` just took `unit` past the threshold of the highest level it has reached: once for each
- *  level reached, however much more it then earns before choosing.
+ * Whether the experience `amount` just took `unit` past the threshold of the highest level it has reached: so once as
+ *  it reaches a level (once for a gain that crosses two), however much more it then earns before choosing.
  */
 const reachedLevel = (unit, amount, game) => {
     const dependencies = (0, experience_1.experienceDependencies)(game), level = (0, experience_1.levelOf)(unit, dependencies), threshold = level > 0 ? (0, experience_1.levelThreshold)(unit, level, dependencies) : null;

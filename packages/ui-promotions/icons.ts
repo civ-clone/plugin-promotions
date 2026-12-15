@@ -219,8 +219,8 @@ export const drawIcon = (promotion: string): HTMLCanvasElement => {
 
   context.fillStyle = picture === pictures.medic ? MEDIC : GOLD;
 
-  // The picture, centred, a little high where there are pips beneath it.
-  const top = level > 0 ? 2 : 3;
+  // The picture, centred, inside the rim.
+  const top = 3;
 
   picture.forEach((row, y) =>
     [...row].forEach((pixel, x) => {
@@ -234,7 +234,7 @@ export const drawIcon = (promotion: string): HTMLCanvasElement => {
   context.fillStyle = GOLD;
 
   for (let pip = 0; pip < level; pip++) {
-    context.fillRect(SIZE / 2 - level + pip * 2, 13, 1, 1);
+    context.fillRect(SIZE / 2 - level + pip * 2 + 1, 14, 1, 1);
   }
 
   return canvas;

@@ -83,7 +83,10 @@ export const promotePrompt = ({
   new ChoiceWindow(
     t('Promotions.title'),
     rows,
-    (choice: string): void => perform({ ...action, choice } as typeof action),
+    // Without its `targets`, which would have the renderer ask again for a target from them (`chooseTarget`): the
+    //  worker checks the choice against what it offers, whatever the page sends.
+    (choice: string): void =>
+      perform({ ...action, choice, targets: [] } as typeof action),
     { autoChooseSingle: false, canClose: true, classes: ['promotions'] }
   );
 };
