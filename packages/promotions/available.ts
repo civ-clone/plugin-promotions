@@ -14,22 +14,21 @@ import { offeredPromotions } from '@civ-clone/base-unit-action-promote/promote';
 /**
  * A promotion one of the player's units can take now, offered as one of the player's actions for each such unit, for
  *  the page to show beside the others (choosing research, say) and lead to, one after another: one left for later
- *  doesn't keep the next out of reach. Not mandatory, so it never holds up the turn: a promotion can be kept for later, as in
- *  Civilization V. Computer players are never offered it (`StrategyAIClient` offers only mandatory actions); they
+ *  doesn't keep the next out of reach. Not mandatory, so the turn can be ended with it there: a promotion can be kept for
+ *  later, as in Civilization V. Computer players are never offered it (`StrategyAIClient` offers only mandatory actions); they
  *  choose through `base-strategy-promotion`.
  */
 export class PromotionAvailable extends PlayerAction<Unit> {}
 
 /**
- * Whether `unit` has a promotion it can take now: a level owed, something on offer for it, and moves left, as the
- *  page gives a unit orders only while it can still move (civ-clone/web-renderer#2088).
+ * Whether `unit` has a promotion it can take now: a level owed, and something on offer for it. Not whether it's awake
+ *  or can still move: one that wins with its last move can take it the same turn (civ-clone/web-renderer#2088).
  */
 export const canTakePromotion = (
   unit: Unit,
   game: Game,
   dependencies = experienceDependencies(game)
 ): boolean =>
-  unit.moves().value() > 0 &&
   canGainExperience(unit, dependencies) &&
   levelsOwed(unit, dependencies) > 0 &&
   offeredPromotions(unit, game).length > 0;

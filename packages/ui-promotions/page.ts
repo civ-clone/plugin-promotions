@@ -29,6 +29,7 @@ import Transport from '@civ-clone/ui-client/Transport';
 import { registerPlayerAction } from '@civ-clone/ui-hud/components/Actions';
 import { s } from '@dom111/element';
 import { UnitDetailIcon } from '@civ-clone/ui-client/lib/unitDetailRows';
+import { openCarriedOrder } from '@civ-clone/ui-hud/lib/carriedOrder';
 import { keyTaken } from '@civ-clone/ui-client/lib/gameKeys';
 import { pluginArt } from '@civ-clone/ui-assets/lib/pluginArt';
 import { promotionsOf } from '@civ-clone/ui-client/lib/promotions';
@@ -202,10 +203,12 @@ export const promotePrompt = (
 
 /**
  * The add-on's `PromotionAvailable`, while one of the player's units has a promotion it can take now: an orb beside
- *  choosing research and the rest, and an item in the Next Turn button's queue. Opening it makes that unit active (woken
- *  first if it's sleeping or fortified, as choosing it from a stack does) and opens its Promote window. The engine
- *  offers one for each such unit: the Next Turn button leads to each in turn. Never mandatory, so it doesn't hold up the turn: opened, it
- *  leaves the queue for the rest of the turn, whether a promotion was chosen or not.
+ *  choosing research and the rest, and an item in the Next Turn button's queue. Opening it opens that unit's Promote
+ *  window, with moves left or none, and leaves the unit as it was: asleep or fortified, say, and no more the active unit
+ *  than before. The engine offers one for each such unit: the Next Turn button leads to each in turn. Never mandatory,
+ *  so the turn can be ended with it there: opened, it leaves the queue for the rest of the turn, whether a promotion was
+ *  chosen or not. The turn doesn't end by itself on one earned since the player last ended one, though
+ *  (`holdsAutoEndTurn`), or their last move could never be the one that earned it.
  */
 export class PromotionAvailableAction extends Action {
   #portal: MapPortal;
@@ -237,19 +240,12 @@ export class PromotionAvailableAction extends Action {
   }
 
   override activate(): void {
-    const unit = this.value() as Unit;
-
-    // Nothing to do for one that can't move now, as the order would be dropped (civ-clone/web-renderer#2088): the engine
-    //  stops offering it once its actions come again.
-    if (unit.moves.value <= 0) {
-      return;
-    }
-
-    if (!unit.active) {
-      this.transport().send('action', { name: 'InactiveUnit', id: unit.id });
-    }
-
-    this.#portal.emit('activate-unit', unit, 'PromoteUnit');
+    openCarriedOrder(this.value() as Unit, 'PromoteUnit', {
+      portal: this.#portal,
+      transport: this.transport(),
+    }).catch((error) =>
+      console.error("PromoteUnit's window failed to open:", error)
+    );
 
     // Not `complete()`: the orb stays while the unit can still take a promotion (its window closed unanswered, say), and
     //  goes once the engine stops offering it.
@@ -279,6 +275,8 @@ export default (scope: GameScope): void => {
     priority: 20,
     queue: 45,
     leavesQueueOnceOpened: true,
+    // By the levels owed: one kept for later and another won since is worth waiting for again.
+    holdsAutoEndTurn: ({ value }) => experienceOf(value as Unit)?.owed ?? 1,
     component: (action, { portal, transport }) =>
       new PromotionAvailableAction(action, portal, transport),
   });
