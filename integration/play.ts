@@ -731,10 +731,11 @@ const watch = async (): Promise<void> => {
       }
     }
 
-    // A unit owed a level, left to its player, whose seat the computer plays (every seat here is automated): it chooses
+    // A unit owed a level, with no moves left, left to its player, whose seat the computer plays (every seat here is automated): it chooses
     //  its promotion.
     pupil = make('Musketman', city, player, city.tile(), null);
     experience.gainExperience(pupil, 2, 'event', deps);
+    pupil.moves().set(0);
 
     // A unit with a promotion, old enough for Leonardo's Workshop to upgrade once the advances below are known.
     const old = make('Warrior', city, player);
@@ -856,7 +857,303 @@ const watch = async (): Promise<void> => {
     }
   };
 
+  // The Promote order a player gives on the page, for units `ActiveUnit` offers none (web-renderer#2088): through the
+  //  human player's own client, which is there though the computer plays the seat. The set-ups are made the turn after
+  //  `force`'s, as the human player's turn starts.
+  const human = (): any =>
+      defaultGame.players
+        .entries()
+        .find(
+          (player: any) =>
+            defaultGame.clients.getByPlayer(player) instanceof
+            DataTransferClient
+        ),
+    // Performed at once, no talks being under way: what comes of it is read in the same breath.
+    carry = (
+      unit: any,
+      choice: unknown,
+      unitAction = 'PromoteUnit',
+      name = 'CarriedOrder'
+    ): void =>
+      void (defaultGame.clients.getByPlayer(human()) as any).handleAction({
+        name,
+        id: unit.id(),
+        unitAction,
+        choice,
+      }),
+    // What's on offer, as the page is told it.
+    offeredTo = (unit: any): string[] | null => {
+      const id = 1000000 + replies.length;
+
+      receivers.get('carriedOrders')!(
+        { unit: unit.id(), order: 'PromoteUnit' },
+        { id }
+      );
+
+      const { data } = replies.find((reply) => reply.id === id)!;
+
+      return data === null
+        ? null
+        : Object.values(data.objects)
+            .filter(({ _ }: any) => _ === 'PromoteUnit')
+            .flatMap(({ targets }: any) => targets);
+    },
+    stateOf = (unit: any): unknown[] => [
+      unit.moves().value(),
+      unit.active(),
+      unit.busy()?.constructor.name ?? null,
+    ],
+    // Two empty land tiles side by side, for a battle away from everyone.
+    field = (): any[] => {
+      const empty = (tile: any): boolean =>
+        tile.isLand() &&
+        defaultGame.cities.getByTile(tile) === null &&
+        defaultGame.units.getByTile(tile).length === 0;
+
+      return (
+        live()
+          .flatMap((unit: any) => unit.tile().getNeighbours())
+          .flatMap((tile: any) => [tile, ...tile.getNeighbours()])
+          .filter(empty)
+          .map((tile: any) => [tile, tile.getNeighbours().find(empty)])
+          .find(([, beside]) => beside !== undefined) ?? []
+      );
+    },
+    // `attackerOf`'s units attack `defenderOf`'s one, one after another, up to five, each with one move left: the winner,
+    //  which had an experience before, one short of a level. The others leave the game.
+    fight = (
+      attackerOf: any,
+      Attacker: string,
+      defenderOf: any,
+      Defender: string,
+      ready: (defender: any) => void = () => {}
+    ): { winner: any; defended: boolean } | null => {
+      const [from, target] = field();
+
+      if (from === undefined) {
+        return null;
+      }
+
+      const defender = make(Defender, null, defenderOf, target, null);
+
+      experience.gainExperience(defender, 1, 'event', deps);
+      ready(defender);
+
+      for (let i = 0; i < 5 && !defender.destroyed(); i++) {
+        const attacker = make(Attacker, null, attackerOf, from, null);
+
+        experience.gainExperience(attacker, 1, 'event', deps);
+        attacker.moves().set(1);
+
+        const attack = attacker
+          .actions(target)
+          .find((action: any) => typeNameOf(action.sourceClass()) === 'Attack');
+
+        attack?.perform();
+
+        if (attack === undefined || !attacker.destroyed()) {
+          if (defender.destroyed()) {
+            return { winner: attacker, defended: false };
+          }
+
+          defaultGame.units.unregister(attacker);
+        } else if (experience.levelsOwed(defender, deps) > 0) {
+          return { winner: defender, defended: true };
+        }
+      }
+
+      if (!defender.destroyed()) {
+        defaultGame.units.unregister(defender);
+      }
+
+      return null;
+    },
+    // Whether the player is offered `PromotionAvailable` for it.
+    available = (unit: any): boolean =>
+      unit
+        .player()
+        .actions()
+        .some(
+          (action: any) =>
+            action.constructor.name === 'PromotionAvailable' &&
+            action.value() === unit
+        );
+
+  // Attacked in a rival's turn, asleep, and won: promoted on the human player's own.
+  let attacked: { unit: any; after: unknown[] } | null = null;
+
+  const carriedOrders = (player: any): void => {
+    const me = human(),
+      forced = ticked.forced as any;
+
+    if (me === undefined || turns <= FORCE_TURN || forced.carried?.defended) {
+      return;
+    }
+
+    if (player !== me) {
+      if (forced.carried === undefined || attacked !== null) {
+        return;
+      }
+
+      const fought = fight(player, 'Warrior', me, 'Musketman', (defender) =>
+        actionNamed(defender, 'Sleep').perform()
+      );
+
+      if (fought?.defended) {
+        attacked = { unit: fought.winner, after: stateOf(fought.winner) };
+      } else if (fought !== null) {
+        defaultGame.units.unregister(fought.winner);
+      }
+
+      return;
+    }
+
+    if (forced.carried !== undefined) {
+      if (attacked === null || attacked.unit.destroyed()) {
+        attacked = null;
+
+        return;
+      }
+
+      const { unit, after } = attacked,
+        before = stateOf(unit),
+        offered = offeredTo(unit) ?? [];
+
+      carry(unit, offered[0]);
+      forced.carried.defended = {
+        asleep: [after[1], after[2] !== null],
+        chosen: chosen(unit).length,
+        kept: JSON.stringify(stateOf(unit)) === JSON.stringify(before),
+      };
+
+      return;
+    }
+
+    const carried: any = (forced.carried = {}),
+      [city] = defaultGame.cities.getByPlayer(me),
+      rivals = defaultGame.players
+        .entries()
+        .filter((other: any) => other !== me)
+        .sort(
+          (a: any, b: any) => Number(isBarbarian(b)) - Number(isBarbarian(a))
+        );
+
+    // Wins with its last move, and takes its promotion the same turn, its moves still spent.
+    const won = rivals
+      .map((rival: any) => () => fight(me, 'Tank', rival, 'Warrior'))
+      .reduce((found: any, attempt: () => any) => found ?? attempt(), null);
+
+    if (won !== null && !won.defended) {
+      const { winner } = won,
+        offered = offeredTo(winner) ?? [],
+        moves = winner.moves().value();
+
+      carried.won = {
+        moves,
+        available: available(winner),
+        offered: offered.length > 0,
+      };
+      carry(winner, offered[0]);
+      carried.won.chosen = chosen(winner).length;
+      carried.won.movesAfter = winner.moves().value();
+      carried.won.availableAfter = available(winner);
+      defaultGame.units.unregister(winner);
+    }
+
+    if (city === undefined) {
+      return;
+    }
+
+    // Asleep, and owed two levels: each taken in turn, the second from what's on offer then, and it sleeps on.
+    const sleeper = make('Musketman', city, me);
+
+    experience.gainExperience(sleeper, 5, 'event', deps);
+    actionNamed(sleeper, 'Sleep').perform();
+    sleeper.moves().set(0);
+
+    const asleep = stateOf(sleeper),
+      first = offeredTo(sleeper) ?? [];
+
+    // Forged: promotions it isn't offered, no promotion, an order the action doesn't carry, the action's own name, and
+    //  `ActiveUnit`, which isn't offered for it.
+    [
+      'CombatIIIPromotion',
+      'Veteran',
+      'BroadsidePromotion',
+      'NotAPromotion',
+      undefined,
+    ].forEach((choice) => carry(sleeper, choice));
+    ['Fortify', 'Disband', 'HealUnit'].forEach((order) =>
+      carry(sleeper, undefined, order)
+    );
+    carry(sleeper, first[0], 'PromoteUnit', 'PromotionAvailable');
+    carry(sleeper, first[0], 'PromoteUnit', 'ActiveUnit');
+    carried.forged = [
+      chosen(sleeper).length,
+      sleeper.destroyed(),
+      JSON.stringify(stateOf(sleeper)) === JSON.stringify(asleep),
+    ];
+
+    carry(sleeper, first[0]);
+
+    const second = offeredTo(sleeper) ?? [];
+
+    // The one taken, again: stale.
+    carry(sleeper, first[0]);
+    carried.sleeper = {
+      first: chosen(sleeper).length,
+      second: second.length > 0 && !second.includes(first[0]!),
+    };
+    carry(sleeper, second[0]);
+    carried.sleeper.both = chosen(sleeper).length;
+    carried.sleeper.none = offeredTo(sleeper);
+    carried.sleeper.kept =
+      JSON.stringify(stateOf(sleeper)) === JSON.stringify(asleep);
+    carried.sleeper.asleep = asleep[1] === false && asleep[2] !== null;
+    defaultGame.units.unregister(sleeper);
+
+    // A rival's unit, owed a level: the client gives it nothing.
+    const other = rivals.find(
+      (rival: any) =>
+        !isBarbarian(rival) && defaultGame.cities.getByPlayer(rival).length > 0
+    );
+
+    if (other !== undefined) {
+      const theirs = make(
+        'Musketman',
+        defaultGame.cities.getByPlayer(other)[0],
+        other
+      );
+
+      experience.gainExperience(theirs, 2, 'event', deps);
+      carried.rival = [available(theirs), offeredTo(theirs)];
+      carry(theirs, 'CombatIPromotion');
+      carried.rival.push(chosen(theirs).length);
+      defaultGame.units.unregister(theirs);
+    }
+  };
+
   defaultGame.rules.register(
+    new TurnStart(
+      'promotions-integration:player/turn-start/carried',
+      new Low(),
+      new Effect((player: any): void => {
+        if (ticked.forced === null || (ticked.forced as any).carriedFailed) {
+          return;
+        }
+
+        forcing = true;
+
+        try {
+          carriedOrders(player);
+        } catch (error) {
+          (ticked.forced as any).carriedFailed =
+            (error as Error).stack ?? String(error);
+        } finally {
+          forcing = false;
+        }
+      })
+    ),
     new TurnStart(
       'promotions-integration:player/turn-start/force',
       new Low(),

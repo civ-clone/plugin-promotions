@@ -21,6 +21,7 @@ import {
   promotionsOf,
 } from '@civ-clone/core-unit-promotion/promotions';
 import { Grassland, Hills } from '@civ-clone/civ1-world/Terrains';
+import Busy from '@civ-clone/core-unit/Rules/Busy';
 import City from '@civ-clone/core-city/City';
 import Defeated from '@civ-clone/core-unit/Rules/Defeated';
 import { Engine } from '@civ-clone/core-engine/Engine';
@@ -469,10 +470,26 @@ describe('Promotions with Civilization’s units', (): void => {
 
     expect(named()).to.deep.equal(['spearman']);
 
-    // One with no moves left can't be given the order this turn, on the page.
+    // One with no moves left, or asleep, can take it all the same, and is left as it was.
     spearman.moves().set(0);
 
-    expect(available()).to.be.empty;
+    const asleep = new Busy();
+
+    spearman.setActive(false);
+    spearman.setBusy(asleep);
+
+    expect(named()).to.deep.equal(['spearman']);
+
+    const promote = spearman
+      .actions(spearman.tile())
+      .find((action) => action instanceof PromoteUnit)!;
+
+    promote.perform(offeredPromotions(spearman, game)[0].name);
+
+    expect(named()).to.be.empty;
+    expect(spearman.moves().value()).to.equal(0);
+    expect(spearman.active()).to.be.false;
+    expect(spearman.busy()).to.equal(asleep);
   });
 
   it('registers each promotion for saves to name, with a name no other class has', async (): Promise<void> => {

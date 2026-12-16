@@ -19,10 +19,14 @@ it isn't ticked in plays as it always has.
   does as icons, the words in their tooltips; it opens again while a level is still owed), a unit's experience and its
   promotions' icons in its details, a chevron on the map over a unit of yours with a promotion to choose, a notice
   for each unit that has one, which opens its window, a button beside choosing research while one of your units can
-  take a promotion now, which leads to each in turn and doesn't hold up the turn, and the Civilopedia's pages, under
+  take a promotion now, which leads to each in turn, and the Civilopedia's pages, under
   their own heading after the units'. A unit's experience is sent only to its own player; its promotions, Veteran among
   them, to everyone who sees it. The icons and the chevron are drawn in code. It needs the renderer's seams from
-  civ-clone/web-renderer#2079, #2080, #2081, #2082, #2086 and #2090.
+  civ-clone/web-renderer#2079, #2080, #2081, #2082, #2086, #2090 and #2103.
+
+A promotion can be taken whenever a level is owed: a unit that wins with its last move can be promoted the same turn, and
+one asleep or fortified stays so. With the turn set to end by itself, it waits for a promotion earned that turn, until
+it's taken or End turn is pressed.
 
 ## Veteran
 

@@ -20,11 +20,10 @@ class PromotionAvailable extends PlayerAction_1.default {
 }
 exports.PromotionAvailable = PromotionAvailable;
 /**
- * Whether `unit` has a promotion it can take now: a level owed, something on offer for it, and moves left, as the
- *  page gives a unit orders only while it can still move (civ-clone/web-renderer#2088).
+ * Whether `unit` has a promotion it can take now: a level owed, and something on offer for it. Not whether it's awake
+ *  or can still move: one that wins with its last move can take it the same turn (civ-clone/web-renderer#2088).
  */
-const canTakePromotion = (unit, game, dependencies = (0, experience_1.experienceDependencies)(game)) => unit.moves().value() > 0 &&
-    (0, experience_1.canGainExperience)(unit, dependencies) &&
+const canTakePromotion = (unit, game, dependencies = (0, experience_1.experienceDependencies)(game)) => (0, experience_1.canGainExperience)(unit, dependencies) &&
     (0, experience_1.levelsOwed)(unit, dependencies) > 0 &&
     (0, promote_1.offeredPromotions)(unit, game).length > 0;
 exports.canTakePromotion = canTakePromotion;

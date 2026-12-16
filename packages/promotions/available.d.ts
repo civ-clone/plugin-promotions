@@ -11,8 +11,8 @@ import Unit from '@civ-clone/core-unit/Unit';
  */
 export declare class PromotionAvailable extends PlayerAction<Unit> {}
 /**
- * Whether `unit` has a promotion it can take now: a level owed, something on offer for it, and moves left, as the
- *  page gives a unit orders only while it can still move (civ-clone/web-renderer#2088).
+ * Whether `unit` has a promotion it can take now: a level owed, and something on offer for it. Not whether it's awake
+ *  or can still move: one that wins with its last move can take it the same turn (civ-clone/web-renderer#2088).
  */
 export declare const canTakePromotion: (
   unit: Unit,

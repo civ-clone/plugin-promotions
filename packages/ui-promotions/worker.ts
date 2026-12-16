@@ -9,6 +9,7 @@ import { promotionRequirements } from '@civ-clone/core-unit-promotion/allowed';
 import { squaredLevelThreshold } from '@civ-clone/base-unit-experience/numbers';
 import Notification from '@civ-clone/ui-protocol/Notification';
 import PromoteUnit from '@civ-clone/base-unit-action-promote/PromoteUnit';
+import { PromotionAvailable } from '@civ-clone/promotions/available';
 import Unit from '@civ-clone/core-unit/Unit';
 import Veteran from '@civ-clone/base-unit-improvement-veteran/UnitImprovements/Veteran';
 import { contribute } from '@civ-clone/ui-worker-client/contributions';
@@ -44,6 +45,8 @@ const told = new WeakMap<object, { turn: number; units: Set<string> }>();
 //    and the Veteran it takes the place of;
 //  - a player is told when a unit of theirs reaches a level it can choose a promotion for, once a turn for each unit,
 //    and opening the notice opens that unit's Promote window (its `order`);
+//  - the Promote order can be given whenever the player is offered `PromotionAvailable` for the unit, whether or not the
+//    unit is active, awake or has moves left;
 //  - a unit's promotions, Veteran among them, are seen by everyone who sees the unit (only in a game with the add-on:
 //    without it, no one else is sent a unit's Veteran, as before), and sent again as one is taken where it stands.
 contribute('@civ-clone/ui-promotions', {
@@ -55,6 +58,7 @@ contribute('@civ-clone/ui-promotions', {
       changedBy: [PROMOTION_TAKEN, 'unit:promoted'],
     },
   },
+  unitOrders: [[PromotionAvailable, PromoteUnit]],
   // The add-on's levels are Civilization IV's, the same for every unit (`experienceNumberRules`).
   civilopedia: (game: Game) => {
     const linked = linksIn(game),
@@ -98,8 +102,7 @@ contribute('@civ-clone/ui-promotions', {
         units.add(unit.id());
         told.set(ctx, { turn, units });
 
-        // Opened, it makes the unit active and gives it the Promote order, with its window (a renderer from before
-        //  notices gave orders shows the notice's words alone).
+        // Opened, it opens the unit's Promote window (`unitOrders`, above), and leaves the unit as it was.
         return new Notification(
           'Promotions.ready',
           { unit, order: 'PromoteUnit' },

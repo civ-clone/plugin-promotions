@@ -14,7 +14,8 @@
 //
 // What a short game may never reach is made to happen once, on PROMOTIONS_FORCE_TURN (play.ts's `force`), in every set:
 // a battle through the game's own Attack, a Barracks grant, a unit of a computer player's owed a level, and, where units
-// have hit points, one of theirs damaged in its city.
+// have hit points, one of theirs damaged in its city. The turn after, the human player's own units are given the Promote
+// order as the page gives it, with no moves left or asleep.
 
 const { execFileSync } = require('child_process');
 const fs = require('fs');
@@ -410,13 +411,65 @@ const checks = [
     SETS.map((set) => [set, true]),
   ],
   [
-    'in every set, a unit owed a level is promoted by the computer player that plays its seat',
+    'in every set, a unit owed a level, with no moves left, is promoted by the computer player that plays its seat',
     each(({ ticked }) => {
       const forced = all(ticked).forced;
 
       return (forced?.pupilChose ?? []).length > 0;
     }),
     SETS.map((set) => [set, true]),
+  ],
+  [
+    'a unit that wins with its last move is promoted the same turn, its moves still spent',
+    each(
+      ({ ticked }) =>
+        all(ticked).forced?.carriedFailed ??
+        all(ticked).forced?.carried?.won ??
+        'not won'
+    ),
+    SETS.map((set) => [
+      set,
+      {
+        moves: 0,
+        available: true,
+        offered: true,
+        chosen: 1,
+        movesAfter: 0,
+        availableAfter: false,
+      },
+    ]),
+  ],
+  [
+    'a unit asleep with two levels owed is promoted twice, the second from what’s on offer then, and sleeps on',
+    each(({ ticked }) => all(ticked).forced?.carried?.sleeper ?? 'not made'),
+    SETS.map((set) => [
+      set,
+      {
+        first: 1,
+        second: true,
+        both: 2,
+        none: [],
+        kept: true,
+        asleep: true,
+      },
+    ]),
+  ],
+  [
+    'a forged choice, none, or an order the player’s action doesn’t carry is refused, and changes nothing',
+    each(({ ticked }) => all(ticked).forced?.carried?.forged ?? 'not made'),
+    SETS.map((set) => [set, [0, false, true]]),
+  ],
+  [
+    'another player’s unit is neither offered nor given a promotion',
+    each(({ ticked }) => all(ticked).forced?.carried?.rival ?? 'not made'),
+    SETS.map((set) => [set, [true, [], 0]]),
+  ],
+  [
+    'a unit that wins asleep in a rival’s turn is promoted on its player’s, and sleeps on',
+    each(
+      ({ ticked }) => all(ticked).forced?.carried?.defended ?? 'never attacked'
+    ),
+    SETS.map((set) => [set, { asleep: [false, true], chosen: 1, kept: true }]),
   ],
   [
     'in every set, Barracks give a unit that can gain experience the experience to its first level, not Veteran',
