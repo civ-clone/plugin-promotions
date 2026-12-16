@@ -26,7 +26,8 @@ it isn't ticked in plays as it always has.
 
 A promotion can be taken whenever a level is owed: a unit that wins with its last move can be promoted the same turn, and
 one asleep or fortified stays so. With the turn set to end by itself, it waits for a promotion earned since the player
-last ended one, until it's taken or End turn is pressed.
+last ended one, until it's taken or End turn is pressed. One kept from an earlier turn, or already there when a game is
+loaded, doesn't hold it.
 
 ## Veteran
 

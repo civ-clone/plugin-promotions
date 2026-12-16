@@ -275,7 +275,8 @@ export default (scope: GameScope): void => {
     priority: 20,
     queue: 45,
     leavesQueueOnceOpened: true,
-    holdsAutoEndTurn: true,
+    // By the levels owed: one kept for later and another won since is worth waiting for again.
+    holdsAutoEndTurn: ({ value }) => experienceOf(value as Unit)?.owed ?? 1,
     component: (action, { portal, transport }) =>
       new PromotionAvailableAction(action, portal, transport),
   });

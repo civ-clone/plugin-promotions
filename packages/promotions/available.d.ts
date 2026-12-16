@@ -5,8 +5,8 @@ import Unit from '@civ-clone/core-unit/Unit';
 /**
  * A promotion one of the player's units can take now, offered as one of the player's actions for each such unit, for
  *  the page to show beside the others (choosing research, say) and lead to, one after another: one left for later
- *  doesn't keep the next out of reach. Not mandatory, so it never holds up the turn: a promotion can be kept for later, as in
- *  Civilization V. Computer players are never offered it (`StrategyAIClient` offers only mandatory actions); they
+ *  doesn't keep the next out of reach. Not mandatory, so the turn can be ended with it there: a promotion can be kept for
+ *  later, as in Civilization V. Computer players are never offered it (`StrategyAIClient` offers only mandatory actions); they
  *  choose through `base-strategy-promotion`.
  */
 export declare class PromotionAvailable extends PlayerAction<Unit> {}

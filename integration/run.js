@@ -411,13 +411,10 @@ const checks = [
     SETS.map((set) => [set, true]),
   ],
   [
-    'in every set, a unit owed a level, with no moves left, is promoted by the computer player that plays its seat',
-    each(({ ticked }) => {
-      const forced = all(ticked).forced;
-
-      return (forced?.pupilChose ?? []).length > 0;
-    }),
-    SETS.map((set) => [set, true]),
+    'in every set, a unit owed a level is promoted by the computer player that plays its seat, with no moves left',
+    each(({ ticked }) => all(ticked).forced?.pupilTook ?? 'not promoted'),
+    // Its moves, and the turns since: none of either.
+    SETS.map((set) => [set, [0, 0]]),
   ],
   [
     'a unit that wins with its last move is promoted the same turn, its moves still spent',

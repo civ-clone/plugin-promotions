@@ -422,6 +422,14 @@ const watch = async (): Promise<void> => {
       new Effect((unit: any, promotion: any): void => {
         const name = typeNameOf(promotion.constructor);
 
+        // The harness's unit left to its computer player: the moves it had as it was promoted, and how many turns on.
+        if (unit === pupil) {
+          (ticked.forced as any).pupilTook ??= [
+            unit.moves().value(),
+            turns - pupilFrom,
+          ];
+        }
+
         // What the harness chose for the units it made isn't the computer players' choice.
         if (forcedUnits.has(unit)) {
           return;
@@ -487,6 +495,7 @@ const watch = async (): Promise<void> => {
   // Units of the computer player's own (made here, but theirs to play): one owed a level, which it's to choose a
   //  promotion for, and, where units have hit points, one damaged in its city, which it's to order to heal.
   let pupil: any = null,
+    pupilFrom = 0,
     patient: any = null;
 
   // Set while the harness forces its set-ups, so that experience gained then isn't counted as the game's own.
@@ -736,6 +745,7 @@ const watch = async (): Promise<void> => {
     pupil = make('Musketman', city, player, city.tile(), null);
     experience.gainExperience(pupil, 2, 'event', deps);
     pupil.moves().set(0);
+    pupilFrom = turns;
 
     // A unit with a promotion, old enough for Leonardo's Workshop to upgrade once the advances below are known.
     const old = make('Warrior', city, player);
@@ -1184,14 +1194,6 @@ const watch = async (): Promise<void> => {
         }
 
         const forcedNow = ticked.forced as any;
-
-        if (
-          pupil !== null &&
-          forcedNow.pupilChose === undefined &&
-          chosen(pupil).length > 0
-        ) {
-          forcedNow.pupilChose = chosen(pupil);
-        }
 
         if (
           patient !== null &&
