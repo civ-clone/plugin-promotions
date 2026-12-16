@@ -207,8 +207,8 @@ export const promotePrompt = (
  *  window, with moves left or none, and leaves the unit as it was: asleep or fortified, say, and no more the active unit
  *  than before. The engine offers one for each such unit: the Next Turn button leads to each in turn. Never mandatory,
  *  so the turn can be ended with it there: opened, it leaves the queue for the rest of the turn, whether a promotion was
- *  chosen or not. The turn doesn't end by itself on one earned that turn, though (`holdsAutoEndTurn`), or the player's
- *  last move could never be the one that earned it.
+ *  chosen or not. The turn doesn't end by itself on one earned since the player last ended one, though
+ *  (`holdsAutoEndTurn`), or their last move could never be the one that earned it.
  */
 export class PromotionAvailableAction extends Action {
   #portal: MapPortal;

@@ -25,8 +25,8 @@ it isn't ticked in plays as it always has.
   civ-clone/web-renderer#2079, #2080, #2081, #2082, #2086, #2090 and #2103.
 
 A promotion can be taken whenever a level is owed: a unit that wins with its last move can be promoted the same turn, and
-one asleep or fortified stays so. With the turn set to end by itself, it waits for a promotion earned that turn, until
-it's taken or End turn is pressed.
+one asleep or fortified stays so. With the turn set to end by itself, it waits for a promotion earned since the player
+last ended one, until it's taken or End turn is pressed.
 
 ## Veteran
 

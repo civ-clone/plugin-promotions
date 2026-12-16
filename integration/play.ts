@@ -865,8 +865,9 @@ const watch = async (): Promise<void> => {
         .entries()
         .find(
           (player: any) =>
-            defaultGame.clients.getByPlayer(player) instanceof
-            DataTransferClient
+            typeNameOf(
+              defaultGame.clients.getByPlayer(player).constructor as never
+            ) === 'DataTransferClient'
         ),
     // Performed at once, no talks being under way: what comes of it is read in the same breath.
     carry = (
